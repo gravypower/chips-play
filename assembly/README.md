@@ -28,6 +28,24 @@ too.
 | `curve.s` | Ed25519 |
 | `macros.inc` | What all of them use, and how a function takes its values |
 
+## What it assumes
+
+Another compiler, other options or another computer can break these. The cases find most of that.
+
+- **The processor is an x86-64 from any year.** The code uses no instruction that came later. The smallest
+  byte of a number is first, and `bswap` turns it around for the hashes.
+- **The assembler is that of GNU**, and takes the order of Intel: `mov to, from`.
+- **All addresses are below 2 GiB.** The program puts them in registers of 32 bits, so `ld` must make a
+  `-static` program that stays at one place. A program that can move (PIE) does not work.
+- **The numbers of the system calls, the errors and the options are those of Linux on x86-64.** The type of
+  a file is at byte 24 of what `fstat` gives.
+- **A system call changes `rax`, `rcx` and `r11`, and nothing else.**
+- **At the start, `rsp` has the number of the words, and then their addresses.** Each word ends with a 0.
+- **The memory in `.bss` starts at 0**, and the direction flag is clear, so `rep movsb` goes up.
+- **A function keeps `rbx`, `rbp` and `r12` to `r15`.** Nothing checks that. A function that says "keeps
+  all" keeps the others too.
+- **The documents are not larger than 1 MiB.** Each has its place in `.bss`, and `load` stops at the limit.
+
 ## Do not trust it
 
 The hashes and the Ed25519 here are our own code. `DD-sha2-does-the-hashing` and
