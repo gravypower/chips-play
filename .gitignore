@@ -2,3 +2,6 @@ target/
 *.profraw
 .idea/
 .vscode/
+# What build.sh makes.
+/chips
+__pycache__/
