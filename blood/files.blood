@@ -1,0 +1,77 @@
+/// The only code of chips that opens a file. Each function opens a name one time and reads it one time.
+namespace chips
+
+/// Why a command stops with no yes: its exit code, and the message for standard error. A message is
+/// bytes, because the name of a file can have bytes that are not UTF-8.
+pub struct Stop {
+    pub exit: u8
+    pub message: std.bytes.Bytes
+}
+
+pub const PASS: u8 = 0
+pub const FAIL: u8 = 1
+pub const USAGE: u8 = 2
+pub const ERROR: u8 = 3
+
+/// The stop for a file with no answer: `<file>: <reason>`, or `<file>:<line>: <reason>`.
+pub fn no_answer(name: [u8], line: u64, reason: str) -> Stop {
+    let message = std.bytes.Bytes.new()
+    message.push_bytes(name)
+    message.push_str(if line > 0 { ":$line: $reason\n" } else { ": $reason\n" })
+    Stop { exit: ERROR, message }
+}
+
+/// The largest piece of a file that is in memory at one time, when the file can have any size.
+const PIECE: u64 = 262_144
+
+/// Opens a regular file, or a link to one. It does not wait for a pipe, and it looks at the open file
+/// itself, so nobody can put another one there in between.
+priv fn open_regular(name: [u8]) -> std.os.Fd needs { std.sys.Fs } fails { Stop } {
+    if contains_byte(name, 0) { fail no_answer(name, 0, "the name has a zero byte") }
+    let fd = std.sys.Fs.open_os(std.path.OsPath.from_bytes(name), .ReadNonBlock) catch {
+        std.sys.IoError { kind, .. } => fail no_answer(name, 0, kind.message())
+    }
+    errdefer std.sys.Fs.close_quiet(move fd)
+    let stat = std.sys.Fs.stat_fd(fd) catch {
+        std.sys.IoError { kind, .. } => fail no_answer(name, 0, kind.message())
+    }
+    if stat.kind != std.sys.FileKind.File { fail no_answer(name, 0, "it is not a regular file") }
+    fd
+}
+
+/// Reads a small file. It stops after `limit` bytes and one more, so a large file costs no memory.
+/// The reader of the document then refuses it.
+pub fn read_small(name: [u8], limit: u64) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let fd = open_regular(name)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let out = std.bytes.Bytes.new()
+    while out.len() <= limit {
+        let count = std.sys.Fs.read_some(fd, mut out) catch {
+            std.sys.IoError { kind, .. } => fail no_answer(name, 0, kind.message())
+        }
+        if count == 0 { break }
+    }
+    out
+}
+
+/// Hashes a file of any size, piece by piece.
+pub fn hash_file(name: [u8], hash_name: HashName) -> Vec<u8> needs { std.sys.Fs } fails { Stop } {
+    let fd = open_regular(name)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let hasher = Hasher.new(hash_name)
+    let piece = std.bytes.Bytes.with_capacity(PIECE)
+    loop {
+        piece.clear()
+        let count = std.sys.Fs.read_some(fd, mut piece) catch {
+            std.sys.IoError { kind, .. } => fail no_answer(name, 0, kind.message())
+        }
+        if count == 0 { break }
+        hasher.update(piece)
+    }
+    hasher.finish()
+}
+
+/// The fingerprint of a file.
+pub fn fingerprint_file(name: [u8]) -> str needs { std.sys.Fs } fails { Stop } {
+    std.enc.hex_str(hash_file(name, .Sha256)?)
+}

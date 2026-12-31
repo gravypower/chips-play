@@ -1,0 +1,102 @@
+/// Tests of the small parts. The cases in `days/` test the full program from outside.
+namespace chips
+
+priv fn id_of(text: str) -> str fails { Refused } { read_requirement(text)?.id.clone() }
+
+/// The line that chips refuses, or 999 when it accepts the document.
+priv fn refused_line(text: str) -> u64 {
+    try { let _ = read_requirement(text)?; 999 } catch { Refused { line, .. } => line }
+}
+
+priv fn refused_evidence_line(text: str) -> u64 {
+    try { let _ = read_evidence(text)?; 999 } catch { Refused { line, .. } => line }
+}
+
+priv fn refused_receipt_line(text: str) -> u64 {
+    try { let _ = read_receipt(text)?; 999 } catch { Refused { line, .. } => line }
+}
+
+priv fn sample(passed: bool) -> Evidence {
+    Evidence {
+        requirement: "RQ-one-door"
+        requirement_sha256: "064bc3ebfc25c5ed1a97015a61e28a4922851a8fac2470125c81a037a50921a3"
+        build_sha256: "221dd9a75970db077b86f8a4b7a3ea9645dad8c532e27f8cae0fbd940674fa0f"
+        passed
+        tool: "door-test"
+        tool_version: "2.1.0"
+    }
+}
+
+test "an id has one form" {
+    for good in ["RQ-a", "RQ-one-door", "RQ-0", "RQ-2-b"] { assert is_requirement_id(good) }
+    for bad in ["", "RQ", "RQ-", "RQ--a", "RQ-a-", "RQ-a--b", "RQ-A", "rq-a", "RQ-a b", "DD-a"] {
+        assert !is_requirement_id(bad)
+    }
+}
+
+test "a title that YAML reads in another way is wrong" {
+    for good in ["a", "a:b", "a#b", "it's 'x'", "é", "\u{1f600}"] { assert plain_fault(good).is_none() }
+    for bad in ["", " a", "a ", "a:", "- a", "a: b", "a #b", "a\tb", "a\nb", "a\rb", "\u{85}", "a\u{2028}", "\u{feff}a", "\u{ffff}"] {
+        assert plain_fault(bad).is_some()
+    }
+}
+
+test "a refusal names the first wrong line" {
+    assert id_of("---\r\ntitle: T\r\nid: RQ-a\r\n---\r\ntext")? == "RQ-a"
+    assert refused_line("") == 1
+    assert refused_line("---\nid: RQ-a\nid: RQ-b\n---\nx") == 3
+    assert refused_line("---\nid: RQ-a\ntitle: T\n") == 0
+    assert refused_line("---\nid: RQ-a\n---\nx") == 0
+    assert refused_line("---\nid: RQ-a\ntitle: T\n--- \nx") == 4
+    // A return with no `\n` after it is no line end.
+    assert refused_line("---\r") == 1
+}
+
+test "evidence reads back the same" {
+    for passed in [true, false] {
+        let e = sample(passed)
+        assert read_evidence(write_evidence(e))? == e
+    }
+}
+
+test "evidence that is cut off or has more text is wrong at the right line" {
+    let text = write_evidence(sample(true))
+    assert refused_evidence_line("") == 1
+    assert refused_evidence_line(text[0..text.len() - 1]) == 6
+    assert refused_evidence_line("$text\n") == 7
+    assert refused_evidence_line(text.replace("pass", "Pass")) == 4
+    assert refused_evidence_line(text.replace("\n", "\r\n")) == 1
+}
+
+test "a receipt has seven lines and the verdict pass" {
+    let good = "$RECEIPT_LINE${write_evidence(sample(true))}"
+    assert read_receipt(good)? == sample(true)
+    assert refused_receipt_line("") == 1
+    assert refused_receipt_line("$RECEIPT_LINE${write_evidence(sample(false))}") == 5
+    assert refused_receipt_line("$good\n") == 8
+}
+
+test "the signed bytes have the form of OpenSSH" {
+    let expected: Vec<u8> = [
+        'S', 'S', 'H', 'S', 'I', 'G', 0, 0, 0, 1, 'g', 0, 0, 0, 0,
+        0, 0, 0, 6, 's', 'h', 'a', '2', '5', '6', 0, 0, 0, 2, 7, 8,
+    ]
+    let digest: Vec<u8> = [7, 8]
+    assert signed_bytes("g", .Sha256, digest).view_of().eq(expected)
+}
+
+test "an empty list and a list with only comments have no signer" {
+    assert read_signers("")?.len() == 0
+    assert read_signers("\n  # nobody\r\n\t\n")?.len() == 0
+}
+
+test "no signature file makes the reader crash" (seed: u64, mut random: std.Tape) {
+    let file = std.bytes.Bytes.new()
+    file.push_str("-----BEGIN SSH SIGNATURE-----\n")
+    let raw: Vec<u8> = ['S', 'S', 'H', 'S', 'I', 'G', 0, 0, 0, 1]
+    for _ in 0..random.pick(60) { raw.push(random.pick(256).to_u8()) }
+    file.push_str(std.enc.base64_str(raw, .Standard))
+    file.push_str("\n-----END SSH SIGNATURE-----\n")
+    let read = try { let _ = read_signature(file)?; true } catch { Refused { .. } => false }
+    assert !read
+}

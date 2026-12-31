@@ -1,0 +1,93 @@
+/// The command line of chips, and the list of commands that are in this build.
+namespace chips
+
+const VERSION: str = "0.0.0"
+
+/// The commands of this build.
+@derive(Copy, std.Eq)
+pub enum Command { Hash, HashList, Verify, Read, Evidence, Receipt, VerifyReceipt, Check }
+
+/// What the command line and the help need to know about a command.
+priv struct About {
+    priv command: Command
+    priv name: str
+    priv words: str
+    priv count: u64
+    priv summary: str
+}
+
+priv fn commands() -> Vec<About> {
+    [
+        About { command: .Hash, name: "hash", words: "<file>", count: 1, summary: "Print the fingerprint of a file" },
+        About { command: .HashList, name: "hash-list", words: "<file>...", count: 0, summary: "Print one fingerprint for many files" },
+        About { command: .Verify, name: "verify", words: "<file> <signature> <signers> <purpose>", count: 4, summary: "Say who signed a file" },
+        About { command: .Read, name: "read", words: "<file>", count: 1, summary: "Print the id and the title of a requirement" },
+        About { command: .Evidence, name: "evidence", words: "<requirement> <build> <verdict> <tool> <tool-version>", count: 5, summary: "Write an item of evidence" },
+        About { command: .Receipt, name: "receipt", words: "<requirement> <build> <evidence>", count: 3, summary: "Write a receipt when all three agree" },
+        About { command: .VerifyReceipt, name: "verify-receipt", words: "<receipt> <signature> <signers>", count: 3, summary: "Say who signed a receipt" },
+        About { command: .Check, name: "check", words: "<requirement> <build> <receipt> <signature> <signers>", count: 5, summary: "Say if a receipt is still true" },
+    ]
+}
+
+/// Runs chips with these words, the ones after the name of the program, and gives its output.
+pub fn run(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let out = std.bytes.Bytes.new()
+    if words.is_empty() { fail stop(USAGE, "chips: no command. See 'chips --help'.") }
+    let name: [u8] = words[0]
+    if name.eq("--version") {
+        out.push_str("chips $VERSION\n")
+        return out
+    }
+    let all = commands()
+    if name.eq("--help") {
+        out.push_str("Usage: chips <command> [arguments]\n\nCommands of this build:\n")
+        for about in all { out.push_str("  chips ${about.name} ${about.words}\n      ${about.summary}\n") }
+        return out
+    }
+    let .Some(index) = all.find_index { about => name.eq(about.name) } else {
+        let message = std.bytes.Bytes.new()
+        message.push_str("chips: this build has no command '")
+        message.push_bytes(name)
+        message.push_str("'. See 'chips --help'.\n")
+        fail Stop { exit: USAGE, message }
+    }
+    let usage = "chips ${all[index].name} ${all[index].words}"
+    let rest = [words[i].clone() for i in 1..words.len()]
+    if rest.len() == 1 && rest[0].view_of().eq("--help") {
+        out.push_str("Usage: $usage\n\n${all[index].summary}.\n")
+        return out
+    }
+    let command = all[index].command
+    let count = all[index].count
+    let wrong = if count == 0 { rest.is_empty() } else { rest.len() != count }
+    if wrong || (command == .Verify && rest[3].is_empty()) { fail stop(USAGE, "Usage: $usage") }
+    match command {
+        .Hash => hash(rest)?
+        .HashList => hash_list(rest)?
+        .Verify => verify(rest)?
+        .Read => read(rest)?
+        .Evidence => evidence(rest)?
+        .Receipt => receipt(rest)?
+        .VerifyReceipt => verify_receipt(rest)?
+        .Check => check(rest)?
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    try {
+        let out = run(std.os.args_bytes())?
+        // An answer that did not reach the reader is not an answer.
+        std.sys.Stdio.write_out_no_sigpipe(out)?
+        PASS
+    } catch {
+        Stop { exit, message } => {
+            // When standard error is closed too, the exit code still says it.
+            std.sys.Stdio.write_err_bytes_no_sigpipe(message) catch { std.sys.IoError { .. } => () }
+            exit
+        }
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("chips: cannot write the output: ${kind.message()}")
+            ERROR
+        }
+    }
+}

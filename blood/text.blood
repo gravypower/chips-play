@@ -1,0 +1,90 @@
+/// The limits that several forms share. Nothing here opens a file or prints.
+namespace chips
+
+/// The most bytes of a requirement, of evidence, of a signature file and of a list of signers.
+pub const SMALL: u64 = 1_048_576
+
+/// Why chips refuses a document. Line 0 means that the reason is about the full file.
+@derive(std.Eq, std.Show)
+pub struct Refused {
+    pub line: u64
+    pub reason: str
+}
+
+/// True for 64 characters from `0` to `9` and `a` to `f`.
+pub fn is_fingerprint(text: [u8]) -> bool {
+    text.len() == 64 && text.all { c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') }
+}
+
+/// True for `RQ-` and then one or more words of `a` to `z` and `0` to `9`, with one `-` between them.
+pub fn is_requirement_id(text: [u8]) -> bool {
+    if !starts_with(text, "RQ-") { return false }
+    let after_hyphen = true
+    for i in 3..text.len() {
+        let c = text[i]
+        if c == '-' {
+            if after_hyphen { return false }
+            after_hyphen = true
+        } else if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+            after_hyphen = false
+        } else {
+            return false
+        }
+    }
+    !after_hyphen
+}
+
+/// What is wrong with a title, a tool or a version. These limits make sure that a YAML reader finds
+/// the same text, and that the text stays on its own line.
+pub fn plain_fault(text: [u8]) -> Option<str> {
+    if !std.bytes.is_valid_utf8(text) { return .Some("it is not UTF-8") }
+    if text.len() == 0 { return .Some("it is empty") }
+    let last = text[text.len() - 1]
+    if text[0] == ' ' || last == ' ' { return .Some("it starts or ends with a space") }
+    if last == ':' { return .Some("it ends with ':'") }
+    if contains_byte("-?:,[]{}#&*!|>'\"%@`", text[0]) {
+        return .Some("it starts with a character that has a meaning in YAML")
+    }
+    for i in 0..text.len() {
+        let c = text[i]
+        if is_control(text, i) { return .Some("it has a control character or a line end in it") }
+        if i > 0 && text[i - 1] == ':' && c == ' ' { return .Some("it has a ':' with a space after it") }
+        if i > 0 && text[i - 1] == ' ' && c == '#' { return .Some("it has a '#' with a space before it") }
+    }
+    .None
+}
+
+/// True when a character that no plain text can have starts at `i`: a control character, U+2028,
+/// U+2029, U+FEFF, U+FFFE or U+FFFF. The text is valid UTF-8, so each of them has one form in bytes.
+priv fn is_control(text: [u8], i: u64) -> bool {
+    let c = text[i]
+    if c < 0x20 || c == 0x7f { return true }
+    if c == 0xc2 { return text[i + 1] < 0xa0 }
+    if c == 0xe2 { return text[i + 1] == 0x80 && (text[i + 2] == 0xa8 || text[i + 2] == 0xa9) }
+    if c == 0xef {
+        return (text[i + 1] == 0xbb && text[i + 2] == 0xbf)
+            || (text[i + 1] == 0xbf && text[i + 2] >= 0xbe)
+    }
+    false
+}
+
+/// True when `text` starts with `prefix`.
+pub fn starts_with(text: [u8], prefix: [u8]) -> bool {
+    text.len() >= prefix.len() && text[0..prefix.len()].eq(prefix)
+}
+
+/// True when one byte of `text` is `wanted`.
+pub fn contains_byte(text: [u8], wanted: u8) -> bool { text.any { c => c == wanted } }
+
+/// The place of the first `\n` from `from` on, or the length when there is none.
+pub fn line_stop(text: [u8], from: u64) -> u64 {
+    let i = from
+    while i < text.len() && text[i] != '\n' { i += 1 }
+    i
+}
+
+/// The end of the line from `from` to `stop`, without the `\r` of a Windows line end. A `\r` with no
+/// `\n` after it is not a line end, so it stays in the line.
+pub fn line_end(text: [u8], from: u64, stop: u64) -> u64 {
+    if stop < text.len() && stop > from && text[stop - 1] == '\r' { stop - 1 } else { stop }
+}

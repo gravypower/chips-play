@@ -1,0 +1,235 @@
+/// SSH signatures, as `ssh-keygen -Y sign` makes them. The code that reads the format is here. The
+/// mathematics is that of `std.crypto`, which takes only the strict form: a key of prime order, `S`
+/// below the order of the group, and one encoding for each point.
+namespace chips
+
+/// The hash that a signature names.
+@derive(Copy, std.Eq, std.Show)
+pub enum HashName { Sha256, Sha512 }
+
+/// The parts of a signature file.
+pub struct Signature {
+    pub key: [u8; 32]
+    pub purpose: Vec<u8>
+    pub hash: HashName
+    pub bytes: Vec<u8>
+}
+
+/// One line of the list of signers.
+pub struct Signer {
+    pub name: str
+    pub key: [u8; 32]
+}
+
+/// A hash of one of the two kinds, for a file that comes in pieces.
+pub struct Hasher {
+    name: HashName
+    small: std.crypto.Sha256
+    large: std.crypto.Sha512
+}
+
+pub fn Hasher.new(name: HashName) -> Hasher {
+    Hasher { name, small: std.crypto.Sha256.new(), large: std.crypto.Sha512.new() }
+}
+
+pub fn Hasher.update(mut h: Hasher, bytes: [u8]) {
+    match h.name {
+        .Sha256 => h.small.update(bytes)
+        .Sha512 => h.large.update(bytes)
+    }
+}
+
+pub fn Hasher.finish(mut h: Hasher) -> Vec<u8> {
+    match h.name {
+        .Sha256 => { let digest = h.small.finish(); digest.to_vec() }
+        .Sha512 => { let digest = h.large.finish(); digest.to_vec() }
+    }
+}
+
+const FIRST_LINE: str = "-----BEGIN SSH SIGNATURE-----"
+const LAST_LINE: str = "-----END SSH SIGNATURE-----"
+const KEY_TYPE: str = "ssh-ed25519"
+
+priv fn refuse_part<T>(reason: str) -> T fails { Refused } {
+    fail Refused { line: 0, reason: reason.clone() }
+}
+
+/// Undoes base64. It needs its `=`, has no other character, and its unused bits are 0.
+priv fn undo_base64(text: [u8]) -> Vec<u8> fails { Refused } {
+    std.enc.base64_decode_vec(text, .Standard) catch {
+        std.Malformed { .. } => refuse_part("the base64 is wrong")?
+    }
+}
+
+/// Takes one text of the SSH format: its length in four bytes, the largest first, and its bytes.
+priv fn take_text(bytes: [u8], mut at: u64) -> Vec<u8> fails { Refused } {
+    if bytes.len() - at < 4 { refuse_part<()>("a part is cut off")? }
+    let len: u64 = 0
+    for i in 0..4u64 { len = len * 256 + bytes[at + i].to_u64() }
+    at += 4
+    if bytes.len() - at < len { refuse_part<()>("a part is cut off")? }
+    let from = at
+    at += len
+    bytes[from..at].to_vec()
+}
+
+/// Reads two texts, `ssh-ed25519` and `size` bytes, with nothing after them.
+priv fn read_pair(bytes: [u8], size: u64) -> Vec<u8> fails { Refused } {
+    let at: u64 = 0
+    let kind = take_text(bytes, mut at)?
+    if !kind.view_of().eq(KEY_TYPE) { refuse_part<()>("the type is not ssh-ed25519")? }
+    let value = take_text(bytes, mut at)?
+    if value.len() != size { refuse_part<()>("the key or the signature has a wrong length")? }
+    if at != bytes.len() { refuse_part<()>("there are bytes after the key or the signature")? }
+    value
+}
+
+priv fn read_key(bytes: [u8]) -> [u8; 32] fails { Refused } {
+    let value = read_pair(bytes, 32)?
+    let key: [u8; 32] = [0u8; 32]
+    for i in 0..32u64 { key[i] = value[i] }
+    key
+}
+
+/// Reads a signature file.
+pub fn read_signature(file: [u8]) -> Signature fails { Refused } {
+    if file.len() > SMALL { refuse_part<()>("it is too large")? }
+    let base64 = std.bytes.Bytes.new()
+    let at: u64 = 0
+    let number: u64 = 1
+    let closed = false
+    while !closed {
+        if at >= file.len() { refuse_part<()>("the first or the last line of a signature is missing")? }
+        let stop = line_stop(file, at)
+        let line: [u8] = file[at..line_end(file, at, stop)]
+        if number == 1 {
+            if !line.eq(FIRST_LINE) { refuse_part<()>("the first line is not that of a signature")? }
+        } else if line.eq(LAST_LINE) {
+            closed = true
+        } else {
+            if line.len() == 0 { refuse_part<()>("it has an empty line")? }
+            base64.push_bytes(line)
+        }
+        at = if stop < file.len() { stop + 1 } else { stop }
+        number += 1
+    }
+    if at != file.len() { refuse_part<()>("there is text after the signature")? }
+    if base64.is_empty() { refuse_part<()>("there is nothing between the first and the last line")? }
+    read_signature_bytes(undo_base64(base64)?)?
+}
+
+priv fn read_signature_bytes(bytes: [u8]) -> Signature fails { Refused } {
+    let head: [u8; 10] = ['S', 'S', 'H', 'S', 'I', 'G', 0, 0, 0, 1]
+    if !starts_with(bytes, head) { refuse_part<()>("it is not an SSH signature of version 1")? }
+    let at: u64 = 10
+    let key = read_key(take_text(bytes, mut at)?)?
+    let purpose = take_text(bytes, mut at)?
+    if take_text(bytes, mut at)?.len() != 0 { refuse_part<()>("the reserved part is not empty")? }
+    let name = take_text(bytes, mut at)?
+    let hash: HashName = if name.view_of().eq("sha256") {
+        .Sha256
+    } else if name.view_of().eq("sha512") {
+        .Sha512
+    } else {
+        refuse_part("the hash is not sha256 or sha512")?
+    }
+    let signature = read_pair(take_text(bytes, mut at)?, 64)?
+    if at != bytes.len() { refuse_part<()>("there are bytes after the last part")? }
+    Signature { key, purpose, hash, bytes: signature }
+}
+
+priv fn is_blank(c: u8) -> bool { c == ' ' || c == '\t' }
+
+/// The end of the word that starts at `at`.
+priv fn word_stop(line: [u8], at: u64) -> u64 {
+    let i = at
+    while i < line.len() && !is_blank(line[i]) { i += 1 }
+    i
+}
+
+/// The first place from `at` on that has no space and no tab.
+priv fn skip_blanks(line: [u8], at: u64) -> u64 {
+    let i = at
+    while i < line.len() && is_blank(line[i]) { i += 1 }
+    i
+}
+
+priv fn is_name(text: [u8]) -> bool {
+    text.len() > 0 && text.all { c =>
+        (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || contains_byte("._-+@", c)
+    }
+}
+
+/// Reads one line of the list, or nothing when the line has no meaning.
+priv fn read_signer(line: [u8]) -> Option<Signer> fails { Refused } {
+    let name_at = skip_blanks(line, 0)
+    if name_at == line.len() || line[name_at] == '#' { return .None }
+    let name_stop = word_stop(line, name_at)
+    let name: [u8] = line[name_at..name_stop]
+    if !is_name(name) { refuse_part<()>("the name has a character that a name cannot have")? }
+    let kind_at = skip_blanks(line, name_stop)
+    let kind_stop = word_stop(line, kind_at)
+    if !line[kind_at..kind_stop].eq(KEY_TYPE) { refuse_part<()>("the word after the name is not ssh-ed25519")? }
+    let key_at = skip_blanks(line, kind_stop)
+    let key = read_key(undo_base64(line[key_at..word_stop(line, key_at)])?)?
+    .Some(Signer { name: text_of(name)?, key })
+}
+
+/// Reads the list of signers. One wrong line, or one key two times, is wrong for the full list.
+pub fn read_signers(file: [u8]) -> Vec<Signer> fails { Refused } {
+    check_document(file, SMALL)?
+    let signers: Vec<Signer> = []
+    let at: u64 = 0
+    let number: u64 = 1
+    while at < file.len() {
+        let stop = line_stop(file, at)
+        let found = read_signer(file[at..line_end(file, at, stop)]) catch {
+            Refused { reason, .. } => fail Refused { line: number, reason }
+        }
+        if move found is .Some(signer) { signers.push(move signer) }
+        at = stop + 1
+        number += 1
+    }
+    let keys = [std.enc.hex_str(signer.key) for signer in signers]
+    keys.sort()
+    for i in 1..keys.len() {
+        if keys[i - 1] == keys[i] { refuse_part<()>("one key is there two times")? }
+    }
+    signers
+}
+
+priv fn push_text(mut out: std.bytes.Bytes, text: [u8]) {
+    out.push_u32_be(text.len().to_u32())
+    out.push_bytes(text)
+}
+
+/// The bytes that the person signed for a file with this hash.
+pub fn signed_bytes(purpose: [u8], hash: HashName, digest: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str("SSHSIG")
+    push_text(mut out, purpose)
+    push_text(mut out, "")
+    push_text(mut out, match hash { .Sha256 => "sha256", .Sha512 => "sha512" })
+    push_text(mut out, digest)
+    out
+}
+
+/// The answer to "who signed this?": a name of the list, or the reason for a no.
+pub enum Answer {
+    Signed(str)
+    No(str)
+}
+
+/// The one place that says yes to a signature. `digest` is the hash of the signed file, of the kind
+/// that the signature names.
+pub fn who_signed(signature: Signature, digest: [u8], signers: Vec<Signer>, purpose: [u8]) -> Answer {
+    if !signature.purpose.view_of().eq(purpose) { return .No("the signature is for another purpose") }
+    let .Some(index) = signers.find_index { s => s.key.eq(signature.key) } else {
+        return .No("the key of the signature is not in the list of signers")
+    }
+    let message = signed_bytes(purpose, signature.hash, digest)
+    match std.crypto.ed25519_verify_bytes(signature.key, message, signature.bytes) {
+        .Valid => .Signed(signers[index].name.clone())
+        .Invalid => .No("the signature is not good for these bytes")
+    }
+}

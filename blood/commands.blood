@@ -1,0 +1,219 @@
+/// The commands of days 1 to 8. Each one gives its full output at the end, or a [[Stop]]. So standard
+/// output stays empty when there is no yes. `words` are the words after the name of the command, as the
+/// system gave them. [[run]] checked their number.
+namespace chips
+
+/// The purpose of a signature under a receipt.
+const RECEIPT_PURPOSE: str = "chips-receipt"
+
+priv fn fingerprint_bytes(bytes: [u8]) -> str {
+    let hasher = Hasher.new(.Sha256)
+    hasher.update(bytes)
+    std.enc.hex_str(hasher.finish())
+}
+
+/// A requirement and its fingerprint, from the same bytes.
+priv struct ReadRequirement { priv id: str, priv title: str, priv sha256: str }
+
+priv fn load_requirement(name: [u8]) -> ReadRequirement needs { std.sys.Fs } fails { Stop } {
+    let bytes = read_small(name, SMALL)?
+    let found = read_requirement(bytes) catch {
+        Refused { line, reason } => fail no_answer(name, line, reason)
+    }
+    ReadRequirement { id: found.id.clone(), title: found.title.clone(), sha256: fingerprint_bytes(bytes) }
+}
+
+priv fn load_signature(name: [u8]) -> Signature needs { std.sys.Fs } fails { Stop } {
+    let bytes = read_small(name, SMALL)?
+    read_signature(bytes) catch { Refused { line, reason } => fail no_answer(name, line, reason) }
+}
+
+priv fn load_signers(name: [u8]) -> Vec<Signer> needs { std.sys.Fs } fails { Stop } {
+    let bytes = read_small(name, SMALL)?
+    read_signers(bytes) catch { Refused { line, reason } => fail no_answer(name, line, reason) }
+}
+
+/// A receipt, with the bytes that chips checks and prints.
+priv struct ReadReceipt { priv bytes: std.bytes.Bytes, priv evidence: Evidence }
+
+priv fn load_receipt(name: [u8]) -> ReadReceipt needs { std.sys.Fs } fails { Stop } {
+    let bytes = read_small(name, SMALL + RECEIPT_LINE.len())?
+    let evidence = read_receipt(bytes) catch {
+        Refused { line, reason } => fail no_answer(name, line, reason)
+    }
+    ReadReceipt { bytes, evidence }
+}
+
+priv fn stop(exit: u8, text: str) -> Stop {
+    let message = std.bytes.Bytes.new()
+    message.push_str(text)
+    message.push_byte('\n')
+    Stop { exit, message }
+}
+
+/// `chips hash <file>`
+pub fn hash(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let out = std.bytes.Bytes.new()
+    out.push_str(fingerprint_file(words[0])?)
+    out.push_byte('\n')
+    out
+}
+
+/// Why a name cannot be in a list, or nothing.
+pub fn name_fault(name: [u8]) -> Option<str> {
+    if name.len() == 0 { return .Some("a name is empty") }
+    if !std.bytes.is_valid_utf8(name) { return .Some("a name is not UTF-8") }
+    if (name.any { c => c == '\n' || c == '\r' || c == '\\' }) {
+        return .Some("a name has a line end or a '\\' in it")
+    }
+    .None
+}
+
+/// `chips hash-list <file>...`
+pub fn hash_list(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let usage = "Usage: chips hash-list <file>..."
+    let names = [word.view_of().to_vec() for word in words]
+    for name in names {
+        if name_fault(name) is .Some(fault) { fail stop(USAGE, "chips: $fault. $usage") }
+    }
+    names.sort_by { a, b => std.slice.cmp(a.view_of(), b.view_of()) }
+    for i in 1..names.len() {
+        if names[i - 1].view_of().eq(names[i]) { fail stop(USAGE, "chips: a name is there two times. $usage") }
+    }
+    let list = Hasher.new(.Sha256)
+    for name in names {
+        list.update(fingerprint_file(name)?)
+        list.update("  ")
+        list.update(name)
+        list.update("\n")
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_str(std.enc.hex_str(list.finish()))
+    out.push_byte('\n')
+    out
+}
+
+/// `chips verify <file> <signature> <signers> <purpose>`
+pub fn verify(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let signature = load_signature(words[1])?
+    let signers = load_signers(words[2])?
+    let digest = hash_file(words[0], signature.hash)?
+    match who_signed(signature, digest, signers, words[3]) {
+        .Signed(name) => {
+            let out = std.bytes.Bytes.new()
+            out.push_str("$name\n")
+            out
+        }
+        .No(reason) => fail stop(FAIL, "chips: $reason")
+    }
+}
+
+/// `chips read <file>`
+pub fn read(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let found = load_requirement(words[0])?
+    let out = std.bytes.Bytes.new()
+    out.push_str("${found.id}  ${found.title}\n")
+    out
+}
+
+/// A tool or a version from the command line.
+priv fn plain_word(word: [u8], name: str) -> str fails { Stop } {
+    if plain_fault(word) is .Some(fault) { fail stop(USAGE, "$name: $fault") }
+    std.text.from_utf8_slice(word) catch {
+        std.Malformed { .. } => fail stop(USAGE, "$name: it is not UTF-8")
+    }
+}
+
+/// `chips evidence <requirement> <build> <verdict> <tool> <tool-version>`
+pub fn evidence(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let passed = words[2].view_of().eq("pass")
+    if !passed && !words[2].view_of().eq("fail") { fail stop(USAGE, "verdict: it is not 'pass' or 'fail'") }
+    let tool = plain_word(words[3], "tool")?
+    let tool_version = plain_word(words[4], "tool-version")?
+    let requirement = load_requirement(words[0])?
+    let build_sha256 = fingerprint_file(words[1])?
+    let out = std.bytes.Bytes.new()
+    out.push_str(write_evidence(Evidence {
+        requirement: requirement.id.clone()
+        requirement_sha256: requirement.sha256.clone()
+        build_sha256
+        passed
+        tool
+        tool_version
+    }))
+    out
+}
+
+/// The points of an item of evidence that do not agree with a requirement and a build, one on each
+/// line. `source` is the word for the item in the message.
+priv fn disagreements(e: Evidence, requirement: ReadRequirement, build: str, source: str) -> std.bytes.Bytes {
+    let no = std.bytes.Bytes.new()
+    if e.requirement != requirement.id {
+        no.push_str("requirement: the $source is for another id\n")
+    } else if e.requirement_sha256 != requirement.sha256 {
+        no.push_str("requirement: the $source is for another text of this requirement\n")
+    }
+    if e.build_sha256 != build { no.push_str("build: the $source is for another build\n") }
+    no
+}
+
+/// `chips receipt <requirement> <build> <evidence>`
+pub fn receipt(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let requirement = load_requirement(words[0])?
+    let bytes = read_small(words[2], SMALL)?
+    let item = read_evidence(bytes) catch {
+        Refused { line, reason } => fail no_answer(words[2], line, reason)
+    }
+    let build = fingerprint_file(words[1])?
+    let no = disagreements(item, requirement, build, "evidence")
+    if !item.passed { no.push_str("verdict: the evidence says 'fail'\n") }
+    if !no.is_empty() { fail Stop { exit: FAIL, message: no } }
+    let out = std.bytes.Bytes.new()
+    out.push_str(RECEIPT_LINE)
+    out.push_bytes(bytes)
+    out
+}
+
+/// Who signed this receipt, as a receipt. It uses the bytes that chips read before.
+priv fn who_signed_receipt(r: ReadReceipt, signature: Signature, signers: Vec<Signer>) -> Answer {
+    let hasher = Hasher.new(signature.hash)
+    hasher.update(r.bytes)
+    who_signed(signature, hasher.finish(), signers, RECEIPT_PURPOSE)
+}
+
+/// The output of a yes: the name of the signer, and then each byte of the receipt.
+priv fn signed_output(name: str, r: ReadReceipt) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str("signer: $name\n")
+    out.push_bytes(r.bytes)
+    out
+}
+
+/// `chips verify-receipt <receipt> <signature> <signers>`
+pub fn verify_receipt(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let signed = load_receipt(words[0])?
+    let signature = load_signature(words[1])?
+    let signers = load_signers(words[2])?
+    match who_signed_receipt(signed, signature, signers) {
+        .Signed(name) => signed_output(name, signed)
+        .No(reason) => fail stop(FAIL, "chips: $reason")
+    }
+}
+
+/// `chips check <requirement> <build> <receipt> <signature> <signers>`
+pub fn check(words: Vec<std.bytes.Bytes>) -> std.bytes.Bytes needs { std.sys.Fs } fails { Stop } {
+    let requirement = load_requirement(words[0])?
+    let signed = load_receipt(words[2])?
+    let signature = load_signature(words[3])?
+    let signers = load_signers(words[4])?
+    let build = fingerprint_file(words[1])?
+    // All five files are read, so from here on the answer is yes or no.
+    let no = disagreements(signed.evidence, requirement, build, "receipt")
+    match who_signed_receipt(signed, signature, signers) {
+        .Signed(name) => {
+            if no.is_empty() { return signed_output(name, signed) }
+        }
+        .No(reason) => no.push_str("signature: $reason\n")
+    }
+    fail Stop { exit: FAIL, message: no }
+}

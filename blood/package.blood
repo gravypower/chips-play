@@ -1,0 +1,8 @@
+/// chips in Blood: days 0 to 8. It needs files, the command line and the output, and nothing else.
+Package {
+    name: "chips"
+    version: "0.0.0"
+    entry: "chips.main"
+    toolchain: "0.0.28"
+    caps: [.Env, .Fs, .Stdio]
+}

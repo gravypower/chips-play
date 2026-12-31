@@ -1,0 +1,150 @@
+/// The readers and writers of a requirement, of evidence and of a receipt. chips refuses what it does
+/// not know, and it repairs nothing.
+namespace chips
+
+/// What chips takes from the header of a requirement.
+@derive(std.Eq, std.Show)
+pub struct Requirement {
+    pub id: str
+    pub title: str
+}
+
+/// The six values of an item of evidence.
+@derive(std.Eq, std.Show)
+pub struct Evidence {
+    pub requirement: str
+    pub requirement_sha256: str
+    pub build_sha256: str
+    pub passed: bool
+    pub tool: str
+    pub tool_version: str
+}
+
+/// The first line of each receipt.
+pub const RECEIPT_LINE: str = "receipt: 1\n"
+
+priv fn refuse<T>(line: u64, reason: str) -> T fails { Refused } {
+    fail Refused { line, reason: reason.clone() }
+}
+
+/// The bytes as text. The callers use it only for bytes that are UTF-8 already.
+priv fn text_of(bytes: [u8]) -> str fails { Refused } {
+    std.text.from_utf8_slice(bytes) catch { std.Malformed { .. } => refuse(0, "it is not UTF-8")? }
+}
+
+/// Checks the size and the UTF-8 of a full document. This comes before chips reads a line.
+pub fn check_document(bytes: [u8], limit: u64) fails { Refused } {
+    if bytes.len() > limit { refuse<()>(0, "it is too large")? }
+    if !std.bytes.is_valid_utf8(bytes) { refuse<()>(0, "it is not UTF-8")? }
+}
+
+/// Reads the id and the title from the header of a requirement.
+pub fn read_requirement(bytes: [u8]) -> Requirement fails { Refused } {
+    check_document(bytes, SMALL)?
+    let id: Option<str> = .None
+    let title: Option<str> = .None
+    let at: u64 = 0
+    let number: u64 = 1
+    let closed = false
+    while !closed {
+        if number > 1 && at >= bytes.len() { refuse<()>(0, "the header has no last line '---'")? }
+        let stop = line_stop(bytes, at)
+        let line: [u8] = bytes[at..line_end(bytes, at, stop)]
+        if number == 1 {
+            if !line.eq("---") { refuse<()>(1, "the first line is not '---'")? }
+        } else if line.eq("---") {
+            closed = true
+        } else if starts_with(line, "id: ") {
+            if id.is_some() { refuse<()>(number, "this is a second id")? }
+            let value: [u8] = line[4..line.len()]
+            if !is_requirement_id(value) {
+                refuse<()>(number, "the id is not 'RQ-' and words of a-z and 0-9 with one '-' between them")?
+            }
+            id = .Some(text_of(value)?)
+        } else if starts_with(line, "title: ") {
+            if title.is_some() { refuse<()>(number, "this is a second title")? }
+            let value: [u8] = line[7..line.len()]
+            if plain_fault(value) is .Some(fault) { refuse<()>(number, "the title is wrong: $fault")? }
+            title = .Some(text_of(value)?)
+        } else {
+            refuse<()>(number, "this is not 'id: <id>', 'title: <title>' or '---'")?
+        }
+        at = if stop < bytes.len() { stop + 1 } else { stop }
+        number += 1
+    }
+    let .Some(found_id) = move id else { return refuse(0, "the header has no id")? }
+    let .Some(found_title) = move title else { return refuse(0, "the header has no title")? }
+    let body: [u8] = bytes[at..bytes.len()]
+    if (body.all { c => c == ' ' || c == '\t' || c == '\n' || c == '\r' }) {
+        refuse<()>(0, "there is no text after the header")?
+    }
+    Requirement { id: found_id, title: found_title }
+}
+
+/// Writes the six lines of evidence. Each value has its limits already, so none has a line end in it.
+pub fn write_evidence(e: Evidence) -> str {
+    let verdict = if e.passed { "pass" } else { "fail" }
+    let out = "requirement: ${e.requirement}\n"
+    out.push("requirement-sha256: ${e.requirement_sha256}\n")
+    out.push("build-sha256: ${e.build_sha256}\n")
+    out.push("verdict: $verdict\n")
+    out.push("tool: ${e.tool}\n")
+    out.push("tool-version: ${e.tool_version}\n")
+    out
+}
+
+/// The value of the line `<name>: <value>` at `at`, and moves `at` to the next line.
+priv fn take_value(bytes: [u8], mut at: u64, number: u64, name: str) -> str fails { Refused } {
+    if at >= bytes.len() { refuse<()>(number, "the line '$name' is missing")? }
+    let stop = line_stop(bytes, at)
+    let prefix = "$name: "
+    let line: [u8] = bytes[at..stop]
+    if !starts_with(line, prefix) { refuse<()>(number, "this is not the line '$name'")? }
+    if stop == bytes.len() { refuse<()>(number, "the line has no line end")? }
+    at = stop + 1
+    text_of(line[prefix.len()..line.len()])?
+}
+
+priv fn take_fingerprint(bytes: [u8], mut at: u64, number: u64, name: str) -> str fails { Refused } {
+    let value = take_value(bytes, mut at, number, name)?
+    if !is_fingerprint(value) { refuse<()>(number, "this is not a fingerprint")? }
+    value
+}
+
+priv fn take_plain(bytes: [u8], mut at: u64, number: u64, name: str) -> str fails { Refused } {
+    let value = take_value(bytes, mut at, number, name)?
+    if plain_fault(value) is .Some(fault) { refuse<()>(number, "the value is wrong: $fault")? }
+    value
+}
+
+/// The one reader of the six lines. `before` is the number of lines before them.
+priv fn read_six(bytes: [u8], start: u64, before: u64) -> Evidence fails { Refused } {
+    let at = start
+    let requirement = take_value(bytes, mut at, before + 1, "requirement")?
+    if !is_requirement_id(requirement) { refuse<()>(before + 1, "this is not the id of a requirement")? }
+    let requirement_sha256 = take_fingerprint(bytes, mut at, before + 2, "requirement-sha256")?
+    let build_sha256 = take_fingerprint(bytes, mut at, before + 3, "build-sha256")?
+    let verdict = take_value(bytes, mut at, before + 4, "verdict")?
+    let passed = verdict == "pass"
+    if !passed && verdict != "fail" { refuse<()>(before + 4, "the verdict is not 'pass' or 'fail'")? }
+    // A receipt with `fail` does not exist, so the line is wrong before chips looks at the next one.
+    if !passed && before > 0 { refuse<()>(before + 4, "a receipt has only the verdict 'pass'")? }
+    let tool = take_plain(bytes, mut at, before + 5, "tool")?
+    let tool_version = take_plain(bytes, mut at, before + 6, "tool-version")?
+    if at != bytes.len() { refuse<()>(before + 7, "there is text after the last line")? }
+    Evidence { requirement, requirement_sha256, build_sha256, passed, tool, tool_version }
+}
+
+/// Reads evidence, and accepts only the bytes that [[write_evidence]] can write.
+pub fn read_evidence(bytes: [u8]) -> Evidence fails { Refused } {
+    check_document(bytes, SMALL)?
+    read_six(bytes, 0, 0)?
+}
+
+/// Reads a receipt: the line `receipt: 1`, and then evidence with the verdict `pass`.
+pub fn read_receipt(bytes: [u8]) -> Evidence fails { Refused } {
+    check_document(bytes, SMALL + RECEIPT_LINE.len())?
+    if bytes.len() == 0 { refuse<()>(1, "the line 'receipt: 1' is missing")? }
+    if !starts_with(bytes, RECEIPT_LINE) { refuse<()>(1, "this is not the line 'receipt: 1'")? }
+    read_six(bytes, RECEIPT_LINE.len(), 1)?
+}
