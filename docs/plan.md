@@ -145,25 +145,29 @@ because everyone can read it.
 - **Requirement:** a tag on a scenario names the requirement that it proves. A tag that names
   nothing is an error.
 - **Cases:** a tagged scenario; a tag on the whole feature; an unknown id; a tag inside a comment.
-- **New words:** tag.
+- **Judge:** the parser of Cucumber. When it reads a file, chips sees the same scenarios and tags.
+- **New words:** scenario, tag.
 - **Needs:** day 9.
 
-### Day 12. Read the result of a test run
-You learn to take a verdict from a test runner, and not to run the tests yourself.
+### Day 12. Take the verdicts of a run
+You learn to take a verdict from a test tool, and not to run the tests yourself.
 - **Requirement:** a requirement has the verdict `pass` only when each of its tests ran and passed.
   A skipped test is not a pass.
 - **Cases:** all pass; one fails; one is skipped; one is missing from the report; an empty report.
+- **Judge:** Reqnroll, which runs scenarios and writes two reports. chips reads one of them, and the
+  other one must agree.
+- **New words:** attempt, report.
 - **Needs:** days 5 and 11.
 
 ### Day 13. The gate
-You learn to turn all of this into one yes or no for a pipeline. The hook grows here: a plugin can
-now add findings.
+You learn to turn all of this into one yes or no before a release.
 - **Requirement:** each requirement has a current receipt, or the gate says no. The gate uses no AI
   and no network.
-- **Cases:** all good; no evidence; an old receipt; an empty repository; the same findings in the
-  same order each time.
-- **New words:** gate, finding.
-- **Needs:** days 8, 10 and 12.
+- **Cases:** all good; no receipt; an old receipt; no signature; an empty repository; the same
+  findings in the same order each time.
+- **Judge:** `sha256sum` and `ssh-keygen`, on random repositories.
+- **New words:** finding, gate.
+- **Needs:** days 8 and 10.
 
 ### Day 14. The dictionary
 You learn to check words with no AI: the dictionary says which word to use, and which not.
@@ -171,7 +175,7 @@ You learn to check words with no AI: the dictionary says which word to use, and 
   and gives the right word. This is a warning, and it never changes the gate.
 - **Cases:** a good document; a wrong word; a wrong word in a block of code; a wrong word inside a
   longer word; one word with two meanings is an error.
-- **Judge:** the cases, with answers written by a person.
+- **Judge:** `grep`, on random repositories, and a parser of Markdown on our own documents.
 - **Needs:** days 9 and 13.
 
 ---
@@ -179,9 +183,12 @@ You learn to check words with no AI: the dictionary says which word to use, and 
 ## Part 3: more languages
 
 ### Day 15. Rust tests
+You learn to read the code of another person, and to know what in it is code.
 - **Requirement:** a tag in Rust code counts only where the code is code, and not text in a string
   or a comment.
-- **Cases:** a tag on a test; a tag in a string; a tag in a comment.
+- **Cases:** a tag on a test; a tag in a string; a tag in a comment; a tag with no test after it.
+- **Judge:** the parsers `proc-macro2` and `syn`, on random files and on the code of many public
+  crates.
 - **Needs:** day 11.
 
 ### Day 16. .NET tests
@@ -209,7 +216,8 @@ You learn to say "we know, and we accept it until this date".
 ### Day 19. The debt
 You learn the difference between "we did not check" and "we shipped less than we promised".
 - **Requirement:** a debt names what is owed and when it is due. A debt past its date stops the
-  gate.
+  gate. The hook grows here: a plugin can now add findings to [the
+  gate](epics/gate/decisions/DD-gate-has-its-own-rule.md).
 - **Cases:** before the date; after it; a debt for a requirement that is gone.
 - **New words:** debt.
 - **Needs:** day 18.

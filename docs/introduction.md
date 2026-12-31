@@ -4,13 +4,14 @@ Read this page first. It says what chips is for, and how its documents work toge
 knowledge of the code.
 
 chips is a tool, and this repository is a course in which you write it yourself. There is a finished
-example of days 0 to 10. It cannot check a whole repository yet, so do not use it for real work.
+example of days 0 to 12. It cannot check a whole repository yet, so do not use it for real work.
 
 **Today, the example build of chips can take fingerprints, check signatures, read a requirement,
 write evidence and write a receipt. It can also say who signed a receipt, and if the receipt is
-still true. It finds each requirement of a repository, and it keeps the receipts in a lock. The rest
-of this page is the goal**, and [the plan](plan.md) says on which day each part comes. The example
-build is in the repository chips. In the repository chips-play, you write that code yourself.
+still true. It finds each requirement of a repository and its tests, and it takes their verdicts
+from the report of a test tool. It keeps the receipts in a lock. The rest of this page is the
+goal**, and [the plan](plan.md) says on which day each part comes. The example build is in the
+repository chips. In the repository chips-play, you write that code yourself.
 
 ## The question
 
@@ -31,14 +32,14 @@ chips ties the parts together, and tells you when one of them changes.
 | 2 | Who checked it, and what did they say? | **Evidence**: the tool, its version and its verdict |
 | 3 | For which program? | The **fingerprint** of the exact program: a short text that changes when one byte changes |
 | 4 | Who stands behind this? | A **receipt** with all of that. A person signs it, and the **signature** is in a second file |
-| 5 | Is it still true today? | One yes or no. `chips check` gives it for one receipt, and later the **gate** gives it for a whole repository |
+| 5 | Is it still true today? | One yes or no. `chips check` gives it for one receipt, and the **gate** gives it for a whole repository |
 
 A **verdict** is "pass" or "fail". A pipeline is the list of steps that a program goes through
 before you ship it.
 
 Change one byte of the requirement or of the program, and its fingerprint changes. Then the receipt
-does not agree any more, and chips says no until somebody checks again. That works today for one
-receipt. The gate is in the plan for day 13.
+does not agree any more, and chips says no until somebody checks again. `chips check` does that for
+one receipt. The gate does it for each requirement of a repository, and one "no" is enough to stop.
 
 How do you know who made the receipt? The person **signs** it. A signature comes from a private key,
 which only that person has. Each person who has the public key can check it. Change one byte of the
@@ -129,10 +130,13 @@ This is what each day adds.
 Days 1 and 2 make fingerprints, and day 3 checks signatures. Day 4 reads one requirement, day 5
 writes one item of evidence, and day 6 ties them to one build in a receipt. Day 7 says who signed
 the receipt, and day 8 says if it is still true today. Day 9 finds each requirement of a repository,
-and day 10 keeps the receipts in one place. The gate for a whole repository comes later.
+and day 10 keeps the receipts in one place. Day 11 finds the tests of each requirement, and day 12
+takes their verdicts from a report. Day 13 is the gate: one yes or no for a whole repository. Day 14
+looks for words that the dictionary does not want. Day 15 finds the tests of a requirement in Rust
+code.
 
-The cases of all days run with one command, `cargo test`. chips finds all its requirements, but not
-their tests yet. So people still check two things: that each requirement has a case, and that each
-document is current.
+The cases of all days run with one command, `cargo test`. chips can find the tests that are written
+in Gherkin, but its own cases are not in that language. So people still check two things: that each
+requirement has a case, and that each document is current.
 
 You can solve each day yourself. Start with [day 0](../days/00-the-empty-tool/README.md).

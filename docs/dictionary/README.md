@@ -9,6 +9,7 @@ words that we do not write for this meaning. A word comes here on its day, and n
 | Word | Day | Meaning |
 |---|---|---|
 | [answer](answer.md) | 0 | What chips says when its work is done: yes, no, or a value such as a fingerprint. When chips cannot do the work, there is no answer. |
+| [attempt](attempt.md) | 12 | One start of a test, or of one row of its examples. A tool can start it again when it did not pass, and that is a second attempt. |
 | [build](build.md) | 0 | A program that you can run, as its exact bytes. A build of chips has a list of plugins. |
 | [builder](builder.md) | 0 | The person or the AI model that writes the code of a day. |
 | [case](case.md) | 0 | One test of a build from outside: files and arguments go in, output and an exit code come out. |
@@ -18,7 +19,9 @@ words that we do not write for this meaning. A word comes here on its day, and n
 | [decision](decision.md) | 0 | A document that says what we chose, and the reason. |
 | [epic](epic.md) | 0 | One subject of chips, with its own folder of documents. |
 | [evidence](evidence.md) | 5 | A verdict with its source: the tool, its version, the exact requirement and the exact build. |
+| [finding](finding.md) | 13 | One thing that makes the gate say no. It has the id of a requirement, a word for the point that is wrong, and a reason. |
 | [fingerprint](fingerprint.md) | 1 | The SHA-256 of some bytes, as 64 characters. The same bytes always have the same fingerprint. |
+| [gate](gate.md) | 13 | The question before a release, with yes or no as its answer: does each requirement have a current receipt for this build? |
 | [hash](hash.md) | 1 | To take the fingerprint of bytes. |
 | [header](header.md) | 4 | The lines at the start of a document, between two lines `---`. They hold the id and the title. |
 | [id](id.md) | 4 | The short name of a document. It never changes, and no other document has it. |
@@ -33,8 +36,12 @@ words that we do not write for this meaning. A word comes here on its day, and n
 | [purpose](purpose.md) | 3 | The word that says what a signature is for, such as `release`. It is a part of the signed bytes. |
 | [puzzle](puzzle.md) | 0 | The text that teaches a day and says what to make. |
 | [receipt](receipt.md) | 6 | A text that ties one requirement, one build and the evidence with the verdict `pass` together. |
+| [report](report.md) | 12 | The file that a test tool writes about one run: which tests ran, and what happened to each one. |
 | [requirement](requirement.md) | 0 | A document with one statement that is true or false. |
 | [rule](rule.md) | 0 | What a person or a builder does when they work on this repository. |
+| [scenario](scenario.md) | 11 | One test in the language Gherkin: a name, and steps that start with words such as `Given` and `Then`. |
 | [signature](signature.md) | 3 | Some bytes that only the private key of a person can make, for exact bytes and one purpose. |
 | [signer](signer.md) | 3 | A person whose public key is in the list of signers. |
+| [tag](tag.md) | 11 | A mark on a test that names the requirement that the test shows. In a file of Gherkin it is a word with `@` before it, such as `@RQ-one-door`. In Rust it is the attribute `#[requirement("RQ-one-door")]`. |
+| [term](term.md) | 14 | A word with a special meaning, with its own file in the dictionary. The file has the meaning and the words that we do not write for it. |
 | [verdict](verdict.md) | 0 | What a judge says about a requirement: `pass` or `fail`. |

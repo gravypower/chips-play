@@ -24,4 +24,9 @@ document can move to another epic and keep its id.
 | [The Current Receipt](current-receipt/README.md) | 8 | A receipt was true when a person signed it. The files can change after that. chips asks if it is still true for the files of today, and names each point that does not agree. |
 | [Find the Requirements](find-requirements/README.md) | 9 | A repository has many documents in many folders. chips finds each requirement one time, and gives the same list on each computer. |
 | [The Lock](lock/README.md) | 10 | A repository keeps its receipts in one folder, with one file for each requirement. Git can merge it, and chips reads all of it before it writes. |
+| [Find the Tests](find-tests/README.md) | 11 | A requirement says what must be true, and a test shows it. A tag in the test names the requirement, and chips lists each requirement with its tests. |
+| [Take the Verdicts](take-verdicts/README.md) | 12 | A test tool runs the tests and writes a report. chips reads the report, and gives each requirement a verdict: `pass` only when each of its tests ran and passed. |
+| [The Gate](gate/README.md) | 13 | Before a release, one question matters: does each requirement have a current receipt for this build? chips says yes, or names each requirement that stops the release. |
+| [The Words](words/README.md) | 14 | Two words for one thing make a reader ask if there are two things. chips names each word that the dictionary does not want. |
+| [Find the Rust Tests](find-rust-tests/README.md) | 15 | A test in Rust can show a requirement too. Its tag is a line of code, and chips takes it only where Rust reads code. |
 | [Foundations](foundations/README.md) | all | The choices for all of chips and for this repository: who the judge is, what is in a build, and how we write. |
