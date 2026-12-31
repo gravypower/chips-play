@@ -47,6 +47,32 @@ pipeline says nothing about the code in this folder.**
 | `chips/src/files.rt` | All that opens a file |
 | `chips/src/main.rt` | The command line |
 
+## What it assumes
+
+These are about Rattle. They come from its documents and its source at commit `3237c14`, and nobody has
+tested them:
+
+- **`#![dialect(Rust)]` takes ordinary Rust**, and the modules of a file with that line get it too. So
+  `main.rt` has it for `files.rt`.
+- **In that dialect, a sum that is too large and an index that is outside an array stop the program.**
+- **`text.rt` is not in that dialect, and there this is not true.** With no proofs, a range that is outside a
+  text is undefined there. So each loop in that file must be right, and only the tests with `rustc` say that.
+- **The library of Rattle does the same as that of Rust** for the parts that the code uses, such as
+  `args_os`, `custom_flags` and `as_encoded_bytes`.
+- **`build --unproved` makes a program with no proofs.**
+- **The command in `build.sh` is right for that commit.**
+
+The build with `rustc` needs these too:
+
+- **A sum that is too large stops the program.** `try.sh` asks `rustc` for that. Only the hashes need numbers
+  that start again, and they say so with `wrapping_add`.
+- **A `u128` is there.** `field.rt` puts the products of two parts in it.
+- **The computer is Linux on x86-64.** `files.rt` has the number of `O_NONBLOCK` for it, and a length of
+  32 bits fits in a `usize`.
+- **Standard output is open.** When it is closed before the start, the library of Rust opens `/dev/null` in its place.
+  Then chips cannot see that nobody gets the answer, and it ends with 0. For a full disk or a reader
+  that is gone, it ends with 3.
+
 ## Do not trust it
 
 Nothing here is proved. There are no contracts and no proofs yet, and `build.sh` skips the proofs.
