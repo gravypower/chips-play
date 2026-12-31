@@ -1,0 +1,169 @@
+//! The check of an Ed25519 signature, as RFC 8032 has it.
+//!
+//! It is as strict as `ssh-keygen` or stricter. It refuses a key or a number that has a second form,
+//! and a key that is one of the eight points of a small order.
+
+#![dialect(Rust)]
+
+use crate::field::{
+    from_bytes, inverse, is_odd, is_same, minus, plus, power_for_root, times, to_bytes, Number, ONE,
+    ZERO,
+};
+use crate::hash::Hash;
+use crate::text::same;
+
+const D: Number = [0x34dca135978a3, 0x1a8283b156ebd, 0x5e7a26001c029, 0x739c663a03cbb, 0x52036cee2b6ff];
+const TWICE_D: Number = [0x69b9426b2f159, 0x35050762add7a, 0x3cf44c0038052, 0x6738cc7407977, 0x2406d9dc56dff];
+const ROOT_OF_MINUS_ONE: Number = [0x61b274a0ea0b0, 0x0d5a5fc8f189d, 0x7ef5e9cbd0c60, 0x78595a6804c9e, 0x2b8324804fc1d];
+const BASE_X: Number = [0x62d608f25d51a, 0x412a4b4f6592a, 0x75b7171a4b31d, 0x1ff60527118fe, 0x216936d3cd6e5];
+const BASE_Y: Number = [0x6666666666658, 0x4cccccccccccc, 0x1999999999999, 0x3333333333333, 0x6666666666666];
+
+/// The order of the base point, with the smallest part first.
+const ORDER: [u64; 4] = [0x5812631a5cf5d3ed, 0x14def9dea2f79cd6, 0x0000000000000000, 0x1000000000000000];
+
+/// A point of the curve: `x / z`, `y / z`, and `t` is `x * y / z`.
+#[derive(Clone, Copy)]
+struct Point {
+    x: Number,
+    y: Number,
+    z: Number,
+    t: Number,
+}
+
+const NOTHING: Point = Point { x: ZERO, y: ONE, z: ONE, t: ZERO };
+
+/// This is right for each two points of the curve, also for a point and itself.
+fn add(p: &Point, q: &Point) -> Point {
+    let a = times(&minus(&p.y, &p.x), &minus(&q.y, &q.x));
+    let b = times(&plus(&p.y, &p.x), &plus(&q.y, &q.x));
+    let c = times(&times(&p.t, &TWICE_D), &q.t);
+    let d = times(&plus(&p.z, &p.z), &q.z);
+    let (e, f, g, h) = (minus(&b, &a), minus(&d, &c), plus(&d, &c), plus(&b, &a));
+    Point { x: times(&e, &f), y: times(&g, &h), z: times(&f, &g), t: times(&e, &h) }
+}
+
+/// The opposite of the point that a key names, or nothing when the key names no point in its one form.
+fn opposite(key: &[u8; 32]) -> Option<Point> {
+    let y = from_bytes(key);
+    let is_negative = key[31] >> 7 == 1;
+    let mut one_form = to_bytes(&y);
+    if is_negative {
+        one_form[31] |= 0x80;
+    }
+    if !same(&one_form, key) {
+        return None;
+    }
+
+    // x^2 is u / v. The root is u v^3 (u v^7)^((p - 5) / 8), or that times the root of -1.
+    let square = times(&y, &y);
+    let u = minus(&square, &ONE);
+    let v = plus(&times(&D, &square), &ONE);
+    let v3 = times(&times(&v, &v), &v);
+    let v7 = times(&times(&v3, &v3), &v);
+    let mut x = times(&times(&u, &v3), &power_for_root(&times(&u, &v7)));
+    let found = times(&v, &times(&x, &x));
+    if !is_same(&found, &u) {
+        if !is_same(&found, &minus(&ZERO, &u)) {
+            return None;
+        }
+        x = times(&x, &ROOT_OF_MINUS_ONE);
+    }
+    if is_same(&x, &ZERO) && is_negative {
+        return None;
+    }
+    if is_odd(&x) == is_negative {
+        x = minus(&ZERO, &x);
+    }
+    Some(Point { x, y, z: ONE, t: times(&x, &y) })
+}
+
+/// Whether eight times this point is nothing.
+fn has_small_order(point: &Point) -> bool {
+    let two = add(point, point);
+    let four = add(&two, &two);
+    let eight = add(&four, &four);
+    is_same(&eight.x, &ZERO) && is_same(&eight.y, &eight.z)
+}
+
+fn is_below_order(n: &[u64; 4]) -> bool {
+    for i in [3, 2, 1, 0] {
+        if n[i] != ORDER[i] {
+            return n[i] < ORDER[i];
+        }
+    }
+    false
+}
+
+/// The number in 32 bytes, the smallest first.
+fn four_words(bytes: &[u8]) -> [u64; 4] {
+    let mut words = [0; 4];
+    for i in 0..32 {
+        words[i / 8] |= (bytes[i] as u64) << (8 * (i % 8));
+    }
+    words
+}
+
+/// What is left of the number in 64 bytes when the order is taken away as often as possible.
+fn modulo_order(bytes: &[u8]) -> [u64; 4] {
+    let mut rest = [0u64; 4];
+    for bit in 0..512 {
+        let bit = 511 - bit;
+        let mut carry = (bytes[bit / 8] >> (bit % 8) & 1) as u64;
+        for i in 0..4 {
+            (rest[i], carry) = (rest[i] << 1 | carry, rest[i] >> 63);
+        }
+        if !is_below_order(&rest) {
+            let mut borrow = false;
+            for i in 0..4 {
+                let (less, first) = rest[i].overflowing_sub(ORDER[i]);
+                let (less, second) = less.overflowing_sub(borrow as u64);
+                (rest[i], borrow) = (less, first || second);
+            }
+        }
+    }
+    rest
+}
+
+/// Whether the person with this key signed exactly these bytes.
+pub fn is_good(key: &[u8; 32], signature: &[u8; 64], message: &[u8]) -> bool {
+    let s = four_words(&signature[32..]);
+    if !is_below_order(&s) {
+        return false;
+    }
+    let Some(key_point) = opposite(key) else {
+        return false;
+    };
+    if has_small_order(&key_point) {
+        return false;
+    }
+
+    let mut hash = Hash::new(true);
+    hash.add(&signature[..32]);
+    hash.add(key);
+    hash.add(message);
+    let h = modulo_order(&hash.end());
+
+    // The signature is good when its first half is s times the base point minus h times the key.
+    let base = Point { x: BASE_X, y: BASE_Y, z: ONE, t: times(&BASE_X, &BASE_Y) };
+    let both = add(&base, &key_point);
+    let mut sum = NOTHING;
+    for bit in 0..256 {
+        let bit = 255 - bit;
+        sum = add(&sum, &sum);
+        let in_s = s[bit / 64] >> (bit % 64) & 1 == 1;
+        let in_h = h[bit / 64] >> (bit % 64) & 1 == 1;
+        if in_s && in_h {
+            sum = add(&sum, &both);
+        } else if in_s {
+            sum = add(&sum, &base);
+        } else if in_h {
+            sum = add(&sum, &key_point);
+        }
+    }
+    let over = inverse(&sum.z);
+    let mut found = to_bytes(&times(&sum.y, &over));
+    if is_odd(&times(&sum.x, &over)) {
+        found[31] |= 0x80;
+    }
+    same(&found, &signature[..32])
+}

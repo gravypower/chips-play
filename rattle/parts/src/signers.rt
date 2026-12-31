@@ -1,0 +1,70 @@
+//! The people that the reader trusts.
+
+#![dialect(Rust)]
+
+use crate::document::{at, check, Refused, SMALL};
+use crate::signature::read_key;
+use crate::text::{next_line, same};
+use std::collections::BTreeMap;
+
+/// A name for each key.
+pub struct Signers {
+    names: BTreeMap<[u8; 32], Vec<u8>>,
+}
+
+impl Signers {
+    pub fn name_of(&self, key: &[u8; 32]) -> Option<&[u8]> {
+        match self.names.get(key) {
+            Some(name) => Some(name.as_slice()),
+            None => None,
+        }
+    }
+}
+
+/// Reads the list. One wrong line, or one key two times, is wrong for the full list.
+pub fn read_signers(file: &[u8]) -> Result<Signers, Refused> {
+    check(file, SMALL)?;
+    let mut names = BTreeMap::new();
+    let mut rest = file;
+    let mut number = 0;
+    while let Some((line, after)) = next_line(rest) {
+        rest = after;
+        number += 1;
+        let (name, line) = next_word(line);
+        if name.is_empty() || name[0] == b'#' {
+            continue;
+        }
+        for byte in name {
+            if !byte.is_ascii_alphanumeric() && !matches!(*byte, b'.' | b'_' | b'-' | b'+' | b'@') {
+                return at(number, "the name has a character that a name cannot have");
+            }
+        }
+        let (kind, line) = next_word(line);
+        if !same(kind, b"ssh-ed25519") {
+            return at(number, "the word after the name is not ssh-ed25519");
+        }
+        // What comes after the key is a comment.
+        let (key, _) = next_word(line);
+        let key = match read_key(key) {
+            Ok(key) => key,
+            Err(refused) => return at(number, &refused.reason),
+        };
+        if names.insert(key, name.to_vec()).is_some() {
+            return at(number, "this key is there two times");
+        }
+    }
+    Ok(Signers { names })
+}
+
+/// The first word, and the text after it. Spaces and tabs are between words.
+fn next_word(line: &[u8]) -> (&[u8], &[u8]) {
+    let mut start = 0;
+    while start < line.len() && (line[start] == b' ' || line[start] == b'\t') {
+        start += 1;
+    }
+    let mut end = start;
+    while end < line.len() && line[end] != b' ' && line[end] != b'\t' {
+        end += 1;
+    }
+    (&line[start..end], &line[end..])
+}

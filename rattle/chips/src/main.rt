@@ -1,0 +1,282 @@
+//! The command line of chips.
+//!
+//! Each command gives an `Answer`: the exit code, and all that it says. `main` writes it at the end,
+//! so standard output stays empty when there is no yes.
+
+#![dialect(Rust)]
+
+mod files;
+
+use parts::evidence::{write, Points, RECEIPT_LINE};
+use parts::hash::hex;
+use parts::signature::{who_signed, Signature};
+use parts::signers::Signers;
+use parts::text::{is_clear_name, plain_fault, same};
+use std::ffi::OsString;
+use std::io::Write;
+use std::process::ExitCode;
+
+const YES: u8 = 0;
+const NO: u8 = 1;
+const USAGE: u8 = 2;
+const NO_ANSWER: u8 = 3;
+
+const COMMANDS: [(&str, &str, &str); 8] = [
+    ("hash", "<file>", "Print the fingerprint of a file"),
+    ("hash-list", "<file>...", "Print one fingerprint for many files"),
+    ("verify", "<file> <signature> <signers> <purpose>", "Say who signed a file"),
+    ("read", "<file>", "Print the id and the title of a requirement"),
+    (
+        "evidence",
+        "<requirement> <build> <verdict> <tool> <tool-version>",
+        "Write an item of evidence",
+    ),
+    ("receipt", "<requirement> <build> <evidence>", "Write a receipt when all three agree"),
+    ("verify-receipt", "<receipt> <signature> <signers>", "Say who signed a receipt"),
+    (
+        "check",
+        "<requirement> <build> <receipt> <signature> <signers>",
+        "Say if a receipt is still true",
+    ),
+];
+
+/// The exit code, and what goes to standard output when it is `YES` or else to standard error.
+struct Answer {
+    code: u8,
+    text: Vec<u8>,
+}
+
+impl Answer {
+    fn new(code: u8, parts: &[&[u8]]) -> Answer {
+        Answer { code, text: parts.concat() }
+    }
+}
+
+fn main() -> ExitCode {
+    let mut words: Vec<OsString> = std::env::args_os().collect();
+    if !words.is_empty() {
+        words.remove(0);
+    }
+    let answer = match run(&words) {
+        Ok(answer) => answer,
+        Err(message) => Answer::new(NO_ANSWER, &[b"chips: ", &message, b"\n"]),
+    };
+    if answer.code != YES {
+        say(&answer.text);
+        return ExitCode::from(answer.code);
+    }
+
+    // An answer that did not reach the reader is not an answer.
+    let mut out = std::io::stdout();
+    let written = match out.write_all(&answer.text) {
+        Ok(()) => out.flush(),
+        Err(error) => Err(error),
+    };
+    match written {
+        Ok(()) => ExitCode::from(YES),
+        Err(error) => {
+            say(format!("chips: standard output: {error}\n").as_bytes());
+            ExitCode::from(NO_ANSWER)
+        }
+    }
+}
+
+/// Writes to standard error. When that is closed, the exit code still says it.
+fn say(text: &[u8]) {
+    let _ = std::io::stderr().write_all(text);
+}
+
+fn is(word: &OsString, text: &str) -> bool {
+    same(word.as_encoded_bytes(), text.as_bytes())
+}
+
+fn run(words: &[OsString]) -> files::Found<Answer> {
+    if words.is_empty() {
+        return Ok(Answer::new(USAGE, &[b"chips: no command. See 'chips --help'.\n"]));
+    }
+    let (name, words) = (&words[0], &words[1..]);
+    if is(name, "--help") {
+        return Ok(help());
+    }
+    if is(name, "--version") {
+        return Ok(Answer::new(YES, &[b"chips 0.0.0\n"]));
+    }
+    for (command, usage, _) in COMMANDS {
+        if !is(name, command) {
+            continue;
+        }
+        let usage = format!("Usage: chips {command} {usage}\n");
+        if words.len() == 1 && is(&words[0], "--help") {
+            return Ok(Answer::new(YES, &[usage.as_bytes()]));
+        }
+        return match do_it(command, words)? {
+            Some(answer) => Ok(answer),
+            None => Ok(Answer::new(USAGE, &[usage.as_bytes()])),
+        };
+    }
+    let name = name.as_encoded_bytes();
+    Ok(Answer::new(
+        USAGE,
+        &[b"chips: this build has no command '", name, b"'. See 'chips --help'.\n"],
+    ))
+}
+
+fn help() -> Answer {
+    let mut text = String::from("Usage: chips <command> [arguments]\n\nCommands of this build:\n");
+    for (command, _, summary) in COMMANDS {
+        text.push_str(&format!("  {command:<14}  {summary}\n"));
+    }
+    Answer { code: YES, text: text.into_bytes() }
+}
+
+/// Does a command. It gives nothing when the words are wrong and only the usage has to say so.
+fn do_it(command: &str, words: &[OsString]) -> files::Found<Option<Answer>> {
+    match (command, words.len()) {
+        ("hash", 1) => {
+            let fingerprint = files::fingerprint(&words[0])?;
+            Ok(Some(Answer::new(YES, &[&fingerprint, b"\n"])))
+        }
+        ("hash-list", 1..) => hash_list(words),
+        ("read", 1) => {
+            let (found, _) = files::requirement(&words[0])?;
+            Ok(Some(Answer::new(YES, &[&found.id, b"  ", &found.title, b"\n"])))
+        }
+        ("verify", 4) => verify(words),
+        ("evidence", 5) => evidence(words),
+        ("receipt", 3) => receipt(words),
+        ("verify-receipt", 3) => verify_receipt(words),
+        ("check", 5) => check(words),
+        _ => Ok(None),
+    }
+}
+
+fn hash_list(words: &[OsString]) -> files::Found<Option<Answer>> {
+    let mut names: Vec<&OsString> = Vec::new();
+    for word in words {
+        if word.to_str().is_none() || !is_clear_name(word.as_encoded_bytes()) {
+            say(b"chips: a name is empty, is not UTF-8, or has a line end or a '\\' in it\n");
+            return Ok(None);
+        }
+        names.push(word);
+    }
+    names.sort_by(|a, b| a.as_encoded_bytes().cmp(b.as_encoded_bytes()));
+    for i in 1..names.len() {
+        if same(names[i - 1].as_encoded_bytes(), names[i].as_encoded_bytes()) {
+            say(b"chips: a name is there two times\n");
+            return Ok(None);
+        }
+    }
+    let mut list = Vec::new();
+    for name in names {
+        list.extend_from_slice(&files::fingerprint(name)?);
+        list.extend_from_slice(b"  ");
+        list.extend_from_slice(name.as_encoded_bytes());
+        list.push(b'\n');
+    }
+    Ok(Some(Answer::new(YES, &[&hex(&files::hash_of(false, &list)), b"\n"])))
+}
+
+fn verify(words: &[OsString]) -> files::Found<Option<Answer>> {
+    let purpose = words[3].as_encoded_bytes();
+    if purpose.is_empty() {
+        return Ok(None);
+    }
+    let signature = files::signature(&words[1])?;
+    let signers = files::signers(&words[2])?;
+    let digest = files::hash(signature.long_hash, &words[0])?;
+    Ok(Some(match who_signed(&signature, &digest, &signers, purpose) {
+        Ok(name) => Answer::new(YES, &[name, b"\n"]),
+        Err(reason) => Answer::new(NO, &[b"chips: ", reason.as_bytes(), b"\n"]),
+    }))
+}
+
+fn evidence(words: &[OsString]) -> files::Found<Option<Answer>> {
+    let (verdict, tool, version) =
+        (words[2].as_encoded_bytes(), words[3].as_encoded_bytes(), words[4].as_encoded_bytes());
+    if !same(verdict, b"pass") && !same(verdict, b"fail") {
+        return Ok(Some(Answer::new(USAGE, &[b"verdict: it is not 'pass' or 'fail'\n"])));
+    }
+    for (name, word) in [("tool", &words[3]), ("tool-version", &words[4])] {
+        let fault = match word.to_str() {
+            Some(text) => plain_fault(text.as_bytes()),
+            None => Some("it is not UTF-8"),
+        };
+        if let Some(fault) = fault {
+            return Ok(Some(Answer::new(USAGE, &[format!("{name}: {fault}\n").as_bytes()])));
+        }
+    }
+    let today = today(&words[0], &words[1])?;
+    Ok(Some(Answer { code: YES, text: write(&today, verdict, tool, version) }))
+}
+
+/// What the files of today say. It reads both.
+fn today(requirement: &OsString, build: &OsString) -> files::Found<Points> {
+    let (found, requirement_sha256) = files::requirement(requirement)?;
+    let build_sha256 = files::fingerprint(build)?;
+    Ok(Points { id: found.id, requirement_sha256, build_sha256 })
+}
+
+fn receipt(words: &[OsString]) -> files::Found<Option<Answer>> {
+    let today = today(&words[0], &words[1])?;
+    let (evidence, bytes) = files::evidence(&words[2])?;
+    let mut reasons = Vec::new();
+    if !evidence.points.same_requirement(&today) {
+        reasons.extend_from_slice(b"requirement: the evidence is for another requirement\n");
+    }
+    if !evidence.points.same_build(&today) {
+        reasons.extend_from_slice(b"build: the evidence is for another build\n");
+    }
+    if !evidence.passed {
+        reasons.extend_from_slice(b"verdict: the evidence says 'fail'\n");
+    }
+    if reasons.is_empty() {
+        Ok(Some(Answer::new(YES, &[RECEIPT_LINE, &bytes])))
+    } else {
+        Ok(Some(Answer { code: NO, text: reasons }))
+    }
+}
+
+/// Who signed these bytes, as a receipt.
+fn signer<'a>(
+    receipt: &[u8],
+    signature: &Signature,
+    signers: &'a Signers,
+) -> Result<&'a [u8], &'static str> {
+    let digest = files::hash_of(signature.long_hash, receipt);
+    who_signed(signature, &digest, signers, b"chips-receipt")
+}
+
+fn verify_receipt(words: &[OsString]) -> files::Found<Option<Answer>> {
+    let (_, bytes) = files::receipt(&words[0])?;
+    let signature = files::signature(&words[1])?;
+    let signers = files::signers(&words[2])?;
+    Ok(Some(match signer(&bytes, &signature, &signers) {
+        Ok(name) => Answer::new(YES, &[b"signer: ", name, b"\n", &bytes]),
+        Err(reason) => Answer::new(NO, &[b"chips: ", reason.as_bytes(), b"\n"]),
+    }))
+}
+
+fn check(words: &[OsString]) -> files::Found<Option<Answer>> {
+    let today = today(&words[0], &words[1])?;
+    let (evidence, bytes) = files::receipt(&words[2])?;
+    let signature = files::signature(&words[3])?;
+    let signers = files::signers(&words[4])?;
+    // All five files are read, so from here on the answer is yes or no.
+    let signer = signer(&bytes, &signature, &signers);
+    let mut reasons = Vec::new();
+    if !evidence.points.same_requirement(&today) {
+        reasons.extend_from_slice(b"requirement: this is not the requirement of the receipt\n");
+    }
+    if !evidence.points.same_build(&today) {
+        reasons.extend_from_slice(b"build: this is not the build of the receipt\n");
+    }
+    match signer {
+        Ok(name) if reasons.is_empty() => {
+            Ok(Some(Answer::new(YES, &[b"signer: ", name, b"\n", &bytes])))
+        }
+        Ok(_) => Ok(Some(Answer { code: NO, text: reasons })),
+        Err(reason) => {
+            Ok(Some(Answer::new(NO, &[&reasons, b"signature: ", reason.as_bytes(), b"\n"])))
+        }
+    }
+}

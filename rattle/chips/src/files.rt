@@ -1,0 +1,133 @@
+//! The only code of chips that opens a file. Each function opens a name one time and reads it one
+//! time. Each error names the file, so it is the message for the person.
+
+use parts::document::{read_requirement, Refused, Requirement, SMALL};
+use parts::evidence::{read_evidence, read_receipt, Evidence, RECEIPT_LINE};
+use parts::hash::{hex, Hash};
+use parts::signature::{read_signature, Signature};
+use parts::signers::{read_signers, Signers};
+use std::ffi::OsString;
+use std::fs::{File, OpenOptions};
+use std::io::{ErrorKind, Read};
+use std::os::unix::fs::OpenOptionsExt;
+
+const O_NONBLOCK: i32 = 0o4000;
+
+/// A message, or what comes from a file.
+pub type Found<T> = Result<T, Vec<u8>>;
+
+/// `<file>: <reason>`. A name does not need to be UTF-8.
+fn unreadable<T>(name: &OsString, reason: &str) -> Found<T> {
+    let mut message = name.as_encoded_bytes().to_vec();
+    message.extend_from_slice(b": ");
+    message.extend_from_slice(reason.as_bytes());
+    Err(message)
+}
+
+/// `<file>:<line>: <reason>`, or `<file>: <reason>`.
+fn accepted<T>(name: &OsString, read: Result<T, Refused>) -> Found<T> {
+    match read {
+        Ok(value) => Ok(value),
+        Err(refused) if refused.line == 0 => unreadable(name, &refused.reason),
+        Err(refused) => {
+            let mut message = name.as_encoded_bytes().to_vec();
+            message.extend_from_slice(format!(":{}: {}", refused.line, refused.reason).as_bytes());
+            Err(message)
+        }
+    }
+}
+
+/// Opens a regular file, or a link to one. It does not wait for the other end of a pipe.
+fn open(name: &OsString) -> Found<File> {
+    let file = match OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(name) {
+        Ok(file) => file,
+        Err(error) => return unreadable(name, &error.to_string()),
+    };
+    // This asks the open file, so nobody can put another file there in between.
+    match file.metadata() {
+        Ok(status) if status.is_file() => Ok(file),
+        Ok(_) => unreadable(name, "it is not a regular file"),
+        Err(error) => unreadable(name, &error.to_string()),
+    }
+}
+
+/// Reads the next piece of a file. A length of 0 is the end.
+fn piece(name: &OsString, file: &mut File, buffer: &mut [u8]) -> Found<usize> {
+    loop {
+        match file.read(buffer) {
+            Ok(count) => return Ok(count),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return unreadable(name, &error.to_string()),
+        }
+    }
+}
+
+/// Reads a small file. It stops soon after the limit, so a large file costs no memory. The reader of
+/// the document then refuses it.
+fn small(name: &OsString, limit: usize) -> Found<Vec<u8>> {
+    let mut file = open(name)?;
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut bytes = Vec::new();
+    while bytes.len() <= limit {
+        let count = piece(name, &mut file, &mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&buffer[..count]);
+    }
+    Ok(bytes)
+}
+
+/// The hash of a file of any size.
+pub fn hash(long: bool, name: &OsString) -> Found<Vec<u8>> {
+    let mut file = open(name)?;
+    let mut buffer = vec![0u8; 128 * 1024];
+    let mut hash = Hash::new(long);
+    loop {
+        let count = piece(name, &mut file, &mut buffer)?;
+        if count == 0 {
+            return Ok(hash.end());
+        }
+        hash.add(&buffer[..count]);
+    }
+}
+
+/// The fingerprint of a file of any size.
+pub fn fingerprint(name: &OsString) -> Found<Vec<u8>> {
+    Ok(hex(&hash(false, name)?))
+}
+
+pub fn hash_of(long: bool, bytes: &[u8]) -> Vec<u8> {
+    let mut hash = Hash::new(long);
+    hash.add(bytes);
+    hash.end()
+}
+
+/// A requirement and its fingerprint, from the same bytes.
+pub fn requirement(name: &OsString) -> Found<(Requirement, Vec<u8>)> {
+    let bytes = small(name, SMALL)?;
+    let requirement = accepted(name, read_requirement(&bytes))?;
+    Ok((requirement, hex(&hash_of(false, &bytes))))
+}
+
+/// Evidence, and the bytes that it comes from.
+pub fn evidence(name: &OsString) -> Found<(Evidence, Vec<u8>)> {
+    let bytes = small(name, SMALL)?;
+    Ok((accepted(name, read_evidence(&bytes))?, bytes))
+}
+
+/// A receipt, and the bytes that it comes from. The check and the output use the same bytes.
+pub fn receipt(name: &OsString) -> Found<(Evidence, Vec<u8>)> {
+    let bytes = small(name, SMALL + RECEIPT_LINE.len())?;
+    Ok((accepted(name, read_receipt(&bytes))?, bytes))
+}
+
+pub fn signature(name: &OsString) -> Found<Signature> {
+    let bytes = small(name, SMALL)?;
+    accepted(name, read_signature(&bytes))
+}
+
+pub fn signers(name: &OsString) -> Found<Signers> {
+    let bytes = small(name, SMALL)?;
+    accepted(name, read_signers(&bytes))
+}

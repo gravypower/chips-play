@@ -1,0 +1,173 @@
+//! An SSH signature, and the one place that says yes to it.
+
+#![dialect(Rust)]
+
+use crate::curve::is_good;
+use crate::document::{all, Refused, SMALL};
+use crate::signers::Signers;
+use crate::text::{after, next_line, same};
+
+/// One SSH signature, as `ssh-keygen -Y sign` makes it. It is only read, and not checked.
+pub struct Signature {
+    key: [u8; 32],
+    purpose: Vec<u8>,
+    /// Whether the hash of the file is SHA-512, and not SHA-256.
+    pub long_hash: bool,
+    signature: [u8; 64],
+}
+
+/// Reads a signature file.
+pub fn read_signature(file: &[u8]) -> Result<Signature, Refused> {
+    if file.len() > SMALL {
+        return all("it is too large");
+    }
+    let mut rest = match next_line(file) {
+        Some((line, after)) if same(line, b"-----BEGIN SSH SIGNATURE-----") => after,
+        _ => return all("the first line is not that of a signature"),
+    };
+    let mut base64 = Vec::new();
+    loop {
+        let Some((line, after)) = next_line(rest) else {
+            return all("the last line of a signature is missing");
+        };
+        rest = after;
+        if same(line, b"-----END SSH SIGNATURE-----") {
+            break;
+        }
+        if line.is_empty() {
+            return all("it has an empty line");
+        }
+        base64.extend_from_slice(line);
+    }
+    if !rest.is_empty() {
+        return all("there is text after the signature");
+    }
+
+    let bytes = undo_base64(&base64)?;
+    let Some(rest) = after(&bytes, b"SSHSIG\x00\x00\x00\x01") else {
+        return all("it is not an SSH signature of version 1");
+    };
+    let (key, rest) = take_text(rest)?;
+    let (purpose, rest) = take_text(rest)?;
+    let (reserved, rest) = take_text(rest)?;
+    let (hash, rest) = take_text(rest)?;
+    let (signature, rest) = take_text(rest)?;
+    let key = two_texts::<32>(key)?;
+    if !reserved.is_empty() {
+        return all("the reserved part is not empty");
+    }
+    let long_hash = same(hash, b"sha512");
+    if !long_hash && !same(hash, b"sha256") {
+        return all("the hash is not sha256 or sha512");
+    }
+    let signature = two_texts::<64>(signature)?;
+    if !rest.is_empty() {
+        return all("there are bytes after the last part");
+    }
+    Ok(Signature { key, purpose: purpose.to_vec(), long_hash, signature })
+}
+
+/// The name of the person who signed, as the list has it, or the reason for a "no". `digest` is the
+/// hash of the file, of the kind that `long_hash` says.
+pub fn who_signed<'a>(
+    signature: &Signature,
+    digest: &[u8],
+    signers: &'a Signers,
+    purpose: &[u8],
+) -> Result<&'a [u8], &'static str> {
+    if !same(&signature.purpose, purpose) {
+        return Err("the signature is for another purpose");
+    }
+    let Some(name) = signers.name_of(&signature.key) else {
+        return Err("the key of the signature is not in the list of signers");
+    };
+    let mut signed = b"SSHSIG".to_vec();
+    put_text(&mut signed, purpose);
+    put_text(&mut signed, b"");
+    put_text(&mut signed, if signature.long_hash { b"sha512" } else { b"sha256" });
+    put_text(&mut signed, digest);
+    if is_good(&signature.key, &signature.signature, &signed) {
+        Ok(name)
+    } else {
+        Err("the signature is not good for these bytes")
+    }
+}
+
+fn put_text(bytes: &mut Vec<u8>, text: &[u8]) {
+    bytes.extend_from_slice(&(text.len() as u32).to_be_bytes());
+    bytes.extend_from_slice(text);
+}
+
+/// Takes one text of the SSH format: its length in four bytes, the largest first, and its bytes.
+fn take_text(bytes: &[u8]) -> Result<(&[u8], &[u8]), Refused> {
+    if bytes.len() < 4 {
+        return all("a part is cut off");
+    }
+    let mut length = 0usize;
+    for i in 0..4 {
+        length = length << 8 | bytes[i] as usize;
+    }
+    let rest = &bytes[4..];
+    if rest.len() < length {
+        return all("a part is cut off");
+    }
+    Ok((&rest[..length], &rest[length..]))
+}
+
+/// Two texts, `ssh-ed25519` and `N` bytes, with nothing after them.
+fn two_texts<const N: usize>(bytes: &[u8]) -> Result<[u8; N], Refused> {
+    let (kind, rest) = take_text(bytes)?;
+    if !same(kind, b"ssh-ed25519") {
+        return all("the type is not ssh-ed25519");
+    }
+    let (value, rest) = take_text(rest)?;
+    if !rest.is_empty() {
+        return all("there are bytes after the key or the signature");
+    }
+    if value.len() != N {
+        return all("the key or the signature has a wrong length");
+    }
+    let mut array = [0; N];
+    for i in 0..N {
+        array[i] = value[i];
+    }
+    Ok(array)
+}
+
+/// Reads a key in base64, as a list of signers has it.
+pub fn read_key(base64: &[u8]) -> Result<[u8; 32], Refused> {
+    two_texts::<32>(&undo_base64(base64)?)
+}
+
+/// Undoes base64. It needs its `=`, has no other character, and its unused bits are 0.
+fn undo_base64(text: &[u8]) -> Result<Vec<u8>, Refused> {
+    let mut end = text.len();
+    while end > 0 && text[end - 1] == b'=' {
+        end -= 1;
+    }
+    if text.is_empty() || text.len() % 4 != 0 || text.len() - end > 2 {
+        return all("the base64 is wrong");
+    }
+    let mut bytes = Vec::new();
+    // `bits` holds the last `count` bits that are not in a byte yet.
+    let mut bits = 0u32;
+    let mut count = 0u32;
+    for byte in &text[..end] {
+        let value = match *byte {
+            b'A'..=b'Z' => *byte - b'A',
+            b'a'..=b'z' => *byte - b'a' + 26,
+            b'0'..=b'9' => *byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return all("the base64 is wrong"),
+        };
+        bits = bits << 6 | value as u32;
+        count += 6;
+        if count >= 8 {
+            count -= 8;
+            bytes.push((bits >> count) as u8);
+            bits &= (1 << count) - 1;
+        }
+    }
+    if bits == 0 { Ok(bytes) } else { all("the base64 is wrong") }
+}

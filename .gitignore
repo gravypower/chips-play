@@ -2,3 +2,5 @@ target/
 *.profraw
 .idea/
 .vscode/
+# What rattle/build.sh and rattle/try.sh make.
+/chips

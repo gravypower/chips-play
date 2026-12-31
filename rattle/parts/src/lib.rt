@@ -1,0 +1,12 @@
+//! The parts of chips that decide something. No part opens a file or prints.
+
+#![targets("x86_64-linux")]
+
+pub mod curve;
+pub mod document;
+pub mod evidence;
+pub mod field;
+pub mod hash;
+pub mod signature;
+pub mod signers;
+pub mod text;

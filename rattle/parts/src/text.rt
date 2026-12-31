@@ -1,0 +1,168 @@
+//! The small readers of bytes. Each is a plain loop that goes one byte at a time.
+
+/// Whether two texts have the same bytes.
+pub fn same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The text after `start`, or nothing when the text does not start with it.
+pub fn after<'a>(text: &'a [u8], start: &[u8]) -> Option<&'a [u8]> {
+    if text.len() < start.len() {
+        return None;
+    }
+    let mut i = 0;
+    while i < start.len() {
+        if text[i] != start[i] {
+            return None;
+        }
+        i += 1;
+    }
+    Some(&text[start.len()..])
+}
+
+/// The first line of `text` without its line end, and the text after that line end.
+///
+/// A line ends with `\n` or with `\r\n`, and the last line can have no line end. A `\r` in another
+/// place is a part of the line. It returns `None` only for an empty text.
+pub fn next_line(text: &[u8]) -> Option<(&[u8], &[u8])> {
+    let mut i = 0;
+    while i < text.len() {
+        if text[i] == b'\n' {
+            if i > 0 && text[i - 1] == b'\r' {
+                return Some((&text[..i - 1], &text[i + 1..]));
+            }
+            return Some((&text[..i], &text[i + 1..]));
+        }
+        i += 1;
+    }
+    if text.is_empty() { None } else { Some((text, &text[text.len()..])) }
+}
+
+/// Whether this is `RQ-` and one or more words of `a` to `z` and `0` to `9`, with one `-` between
+/// them.
+pub fn is_requirement_id(id: &[u8]) -> bool {
+    let Some(words) = after(id, b"RQ-") else {
+        return false;
+    };
+    let mut after_hyphen = true;
+    let mut i = 0;
+    while i < words.len() {
+        let byte = words[i];
+        if byte == b'-' {
+            if after_hyphen {
+                return false;
+            }
+            after_hyphen = true;
+        } else if (byte >= b'a' && byte <= b'z') || (byte >= b'0' && byte <= b'9') {
+            after_hyphen = false;
+        } else {
+            return false;
+        }
+        i += 1;
+    }
+    !after_hyphen
+}
+
+/// Whether this is a fingerprint: 64 characters from `0` to `9` and `a` to `f`.
+pub fn is_fingerprint(value: &[u8]) -> bool {
+    let mut i = 0;
+    while i < value.len() {
+        let byte = value[i];
+        if !((byte >= b'0' && byte <= b'9') || (byte >= b'a' && byte <= b'f')) {
+            return false;
+        }
+        i += 1;
+    }
+    value.len() == 64
+}
+
+/// Whether a name can be in the list of `hash-list`: it is not empty and has no `\n`, `\r` or `\`.
+pub fn is_clear_name(name: &[u8]) -> bool {
+    let mut i = 0;
+    while i < name.len() {
+        if name[i] == b'\n' || name[i] == b'\r' || name[i] == b'\\' {
+            return false;
+        }
+        i += 1;
+    }
+    !name.is_empty()
+}
+
+/// Whether a character has a meaning in YAML at the start of a text.
+fn has_a_meaning(byte: u8) -> bool {
+    matches!(
+        byte,
+        b'-' | b'?' | b':' | b',' | b'[' | b']' | b'{' | b'}' | b'#' | b'&' | b'*' | b'!' | b'|'
+            | b'>' | b'\'' | b'"' | b'%' | b'@' | b'`'
+    )
+}
+
+/// Why a text cannot be a title, a tool or a version, or nothing when it can.
+///
+/// These limits make sure that a YAML reader finds the same text, and that the text stays on its own
+/// line. `RQ-yaml-reads-the-same-header` has the list. The caller checks the UTF-8.
+pub fn plain_fault(text: &[u8]) -> Option<&'static str> {
+    if text.is_empty() {
+        return Some("it is empty");
+    }
+    let last = text[text.len() - 1];
+    if text[0] == b' ' || last == b' ' {
+        return Some("it starts or ends with a space");
+    }
+    if last == b':' {
+        return Some("it ends with ':'");
+    }
+    if has_a_meaning(text[0]) {
+        return Some("it starts with a character that has a meaning in YAML");
+    }
+    let mut i = 0;
+    while i < text.len() {
+        if is_control(text, i) {
+            return Some("it has a control character or a line end in it");
+        }
+        if i > 0 && text[i - 1] == b':' && text[i] == b' ' {
+            return Some("it has a ':' with a space after it");
+        }
+        if i > 0 && text[i - 1] == b' ' && text[i] == b'#' {
+            return Some("it has a '#' with a space before it");
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether a control character, U+2028, U+2029, U+FEFF, U+FFFE or U+FFFF starts at `i`. In UTF-8,
+/// each of them has only one form.
+fn is_control(text: &[u8], i: usize) -> bool {
+    if i >= text.len() {
+        return false;
+    }
+    let first = text[i];
+    if first < b' ' || first == 0x7f {
+        return true;
+    }
+    if text.len() - i < 2 {
+        return false;
+    }
+    let second = text[i + 1];
+    if first == 0xc2 {
+        return second < 0xa0;
+    }
+    if text.len() - i < 3 {
+        return false;
+    }
+    let third = text[i + 2];
+    (first == 0xe2 && second == 0x80 && (third == 0xa8 || third == 0xa9))
+        || (first == 0xef && second == 0xbb && third == 0xbf)
+        || (first == 0xef && second == 0xbf && third >= 0xbe)
+}

@@ -1,0 +1,138 @@
+//! Numbers modulo 2^255 - 19. A number is five parts of 51 bits, the smallest first.
+//!
+//! Between two calls each part is less than 2^52, so no sum here reaches 2^64 or 2^128.
+
+#![dialect(Rust)]
+
+pub type Number = [u64; 5];
+
+const LOW: u64 = (1 << 51) - 1;
+
+pub const ZERO: Number = [0, 0, 0, 0, 0];
+pub const ONE: Number = [1, 0, 0, 0, 0];
+
+/// Moves what is above 51 bits in each part to the next one.
+fn carry(n: Number) -> Number {
+    let [a, b, c, d, e] = n;
+    [
+        (a & LOW) + 19 * (e >> 51),
+        (b & LOW) + (a >> 51),
+        (c & LOW) + (b >> 51),
+        (d & LOW) + (c >> 51),
+        (e & LOW) + (d >> 51),
+    ]
+}
+
+pub fn plus(x: &Number, y: &Number) -> Number {
+    carry([x[0] + y[0], x[1] + y[1], x[2] + y[2], x[3] + y[3], x[4] + y[4]])
+}
+
+/// It adds 4 times 2^255 - 19 first, so no part goes below 0.
+pub fn minus(x: &Number, y: &Number) -> Number {
+    let first = 4 * (LOW - 18);
+    let other = 4 * LOW;
+    carry([
+        x[0] + first - y[0],
+        x[1] + other - y[1],
+        x[2] + other - y[2],
+        x[3] + other - y[3],
+        x[4] + other - y[4],
+    ])
+}
+
+pub fn times(x: &Number, y: &Number) -> Number {
+    let [a, b, c, d, e] = x.map(|part| part as u128);
+    let [f, g, h, i, j] = y.map(|part| part as u128);
+    let low = LOW as u128;
+
+    // 2^255 is 19, so what is above the fifth part comes back 19 times.
+    let v = a * f + 19 * (b * j + c * i + d * h + e * g);
+    let w = a * g + b * f + 19 * (c * j + d * i + e * h);
+    let x = a * h + b * g + c * f + 19 * (d * j + e * i);
+    let y = a * i + b * h + c * g + d * f + 19 * (e * j);
+    let z = a * j + b * i + c * h + d * g + e * f;
+
+    let w = w + (v >> 51);
+    let x = x + (w >> 51);
+    let y = y + (x >> 51);
+    let z = z + (y >> 51);
+    let v = (v & low) + 19 * (z >> 51);
+    [
+        (v & low) as u64,
+        ((w & low) + (v >> 51)) as u64,
+        (x & low) as u64,
+        (y & low) as u64,
+        (z & low) as u64,
+    ]
+}
+
+/// The one form of a number that is less than 2^255 - 19.
+fn settle(n: &Number) -> Number {
+    let mut n = *n;
+    // A 1 can move through all five parts and come back as 19.
+    for _ in 0..8 {
+        n = carry(n);
+    }
+    // Each part has at most 51 bits now, but the number can still be 2^255 - 19 or more.
+    if n[0] >= LOW - 18 && n[1] == LOW && n[2] == LOW && n[3] == LOW && n[4] == LOW {
+        n = [n[0] - (LOW - 18), 0, 0, 0, 0];
+    }
+    n
+}
+
+pub fn is_same(x: &Number, y: &Number) -> bool {
+    let (x, y) = (settle(x), settle(y));
+    x[0] == y[0] && x[1] == y[1] && x[2] == y[2] && x[3] == y[3] && x[4] == y[4]
+}
+
+pub fn is_odd(n: &Number) -> bool {
+    settle(n)[0] & 1 == 1
+}
+
+/// `n` to the power 2^252 - 3, for a square root.
+pub fn power_for_root(n: &Number) -> Number {
+    // In base 2, that is 250 times a 1, a 0 and a 1.
+    let mut result = ONE;
+    for bit in 0..252 {
+        result = times(&result, &result);
+        if bit != 250 {
+            result = times(&result, n);
+        }
+    }
+    result
+}
+
+/// `n` to the power 2^255 - 21, so `n` times this is 1.
+pub fn inverse(n: &Number) -> Number {
+    // In base 2, that is 250 times a 1, and then 01011.
+    let mut result = ONE;
+    for bit in 0..255 {
+        result = times(&result, &result);
+        if bit != 250 && bit != 252 {
+            result = times(&result, n);
+        }
+    }
+    result
+}
+
+/// The number in 32 bytes, the smallest first. The highest bit is not a part of it.
+pub fn from_bytes(bytes: &[u8; 32]) -> Number {
+    let mut n = ZERO;
+    for bit in 0..255 {
+        if bytes[bit / 8] >> (bit % 8) & 1 == 1 {
+            n[bit / 51] |= 1 << (bit % 51);
+        }
+    }
+    n
+}
+
+pub fn to_bytes(n: &Number) -> [u8; 32] {
+    let n = settle(n);
+    let mut bytes = [0; 32];
+    for bit in 0..255 {
+        if n[bit / 51] >> (bit % 51) & 1 == 1 {
+            bytes[bit / 8] |= 1 << (bit % 8);
+        }
+    }
+    bytes
+}

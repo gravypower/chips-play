@@ -1,0 +1,97 @@
+//! Why chips refuses a document, and the reader of a requirement.
+
+#![dialect(Rust)]
+
+use crate::text::{after, is_requirement_id, next_line, plain_fault, same};
+
+/// The most bytes of a requirement, of evidence, of a signature file and of a list of signers.
+pub const SMALL: usize = 1024 * 1024;
+
+/// Why chips refuses a document.
+pub struct Refused {
+    /// The number of the first wrong line, or 0 when the reason is about the full document.
+    pub line: usize,
+    /// The reason, for a person.
+    pub reason: String,
+}
+
+pub fn at<T>(line: usize, reason: &str) -> Result<T, Refused> {
+    Err(Refused { line, reason: String::from(reason) })
+}
+
+pub fn all<T>(reason: &str) -> Result<T, Refused> {
+    at(0, reason)
+}
+
+/// Checks the size and the UTF-8 of a full document. This comes before chips reads a line.
+pub fn check(bytes: &[u8], limit: usize) -> Result<(), Refused> {
+    if bytes.len() > limit {
+        return all("it is too large");
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(_) => Ok(()),
+        Err(_) => all("it is not UTF-8"),
+    }
+}
+
+/// What chips takes from the header of a requirement.
+pub struct Requirement {
+    pub id: Vec<u8>,
+    pub title: Vec<u8>,
+}
+
+/// Reads a requirement. It stops at the first line that is wrong.
+pub fn read_requirement(bytes: &[u8]) -> Result<Requirement, Refused> {
+    check(bytes, SMALL)?;
+    let mut rest = match next_line(bytes) {
+        Some((line, after)) if same(line, b"---") => after,
+        _ => return at(1, "the first line is not '---'"),
+    };
+    let mut id: Option<Vec<u8>> = None;
+    let mut title: Option<Vec<u8>> = None;
+    let mut number = 1;
+    loop {
+        number += 1;
+        let Some((line, next)) = next_line(rest) else {
+            return all("the header has no last line '---'");
+        };
+        rest = next;
+        if same(line, b"---") {
+            break;
+        }
+        if let Some(value) = after(line, b"id: ") {
+            if !is_requirement_id(value) {
+                return at(
+                    number,
+                    "the id is not 'RQ-' and words of a-z and 0-9 with one '-' between them",
+                );
+            }
+            if id.is_some() {
+                return at(number, "this is a second id");
+            }
+            id = Some(value.to_vec());
+        } else if let Some(value) = after(line, b"title: ") {
+            if let Some(fault) = plain_fault(value) {
+                return at(number, &format!("the title is wrong: {fault}"));
+            }
+            if title.is_some() {
+                return at(number, "this is a second title");
+            }
+            title = Some(value.to_vec());
+        } else {
+            return at(number, "this is not 'id: <id>', 'title: <title>' or '---'");
+        }
+    }
+    let Some(id) = id else {
+        return all("the header has no id");
+    };
+    let Some(title) = title else {
+        return all("the header has no title");
+    };
+    for byte in rest {
+        if !matches!(*byte, b' ' | b'\t' | b'\r' | b'\n') {
+            return Ok(Requirement { id, title });
+        }
+    }
+    all("there is no text after the header")
+}

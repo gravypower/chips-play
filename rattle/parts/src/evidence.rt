@@ -1,0 +1,143 @@
+//! Evidence and receipts: how chips writes the six lines, and the one reader of them.
+
+#![dialect(Rust)]
+
+use crate::document::{at, check, Refused, SMALL};
+use crate::text::{after, is_fingerprint, is_requirement_id, plain_fault, same};
+
+/// The first line of each receipt.
+pub const RECEIPT_LINE: &[u8] = b"receipt: 1\n";
+
+/// What a receipt says about a requirement and a build, or what the files of today say.
+pub struct Points {
+    pub id: Vec<u8>,
+    pub requirement_sha256: Vec<u8>,
+    pub build_sha256: Vec<u8>,
+}
+
+impl Points {
+    pub fn same_requirement(&self, other: &Points) -> bool {
+        same(&self.id, &other.id) && same(&self.requirement_sha256, &other.requirement_sha256)
+    }
+
+    pub fn same_build(&self, other: &Points) -> bool {
+        same(&self.build_sha256, &other.build_sha256)
+    }
+}
+
+/// What chips takes from evidence. The verdict is `pass` or `fail`.
+pub struct Evidence {
+    pub points: Points,
+    pub passed: bool,
+}
+
+/// The name at the start of each line.
+fn name(number: usize) -> &'static str {
+    match number {
+        0 => "requirement",
+        1 => "requirement-sha256",
+        2 => "build-sha256",
+        3 => "verdict",
+        4 => "tool",
+        _ => "tool-version",
+    }
+}
+
+/// The six lines, with `\n`. The caller checked the values.
+pub fn write(points: &Points, verdict: &[u8], tool: &[u8], version: &[u8]) -> Vec<u8> {
+    let mut lines = Vec::new();
+    for number in 0..6 {
+        lines.extend_from_slice(name(number).as_bytes());
+        lines.extend_from_slice(b": ");
+        lines.extend_from_slice(match number {
+            0 => &points.id,
+            1 => &points.requirement_sha256,
+            2 => &points.build_sha256,
+            3 => verdict,
+            4 => tool,
+            _ => version,
+        });
+        lines.push(b'\n');
+    }
+    lines
+}
+
+/// Reads evidence.
+pub fn read_evidence(bytes: &[u8]) -> Result<Evidence, Refused> {
+    check(bytes, SMALL)?;
+    six_lines(bytes, 0)
+}
+
+/// Reads a receipt: `RECEIPT_LINE`, and then evidence with the verdict `pass`.
+pub fn read_receipt(bytes: &[u8]) -> Result<Evidence, Refused> {
+    check(bytes, SMALL + RECEIPT_LINE.len())?;
+    match after(bytes, RECEIPT_LINE) {
+        Some(rest) => six_lines(rest, 1),
+        None => at(1, "this is not the line 'receipt: 1'"),
+    }
+}
+
+/// The value of the line with this name at the start of `text`, and the text after the line. A line
+/// ends only with `\n`.
+fn value_of<'a>(name: &str, text: &'a [u8]) -> Option<(&'a [u8], &'a [u8])> {
+    let rest = after(after(text, name.as_bytes())?, b": ")?;
+    let mut i = 0;
+    while i < rest.len() {
+        if rest[i] == b'\n' {
+            return Some((&rest[..i], &rest[i + 1..]));
+        }
+        i += 1;
+    }
+    None
+}
+
+/// `before` is the number of lines before the six.
+fn six_lines(text: &[u8], before: usize) -> Result<Evidence, Refused> {
+    let mut rest = text;
+    let mut points =
+        Points { id: Vec::new(), requirement_sha256: Vec::new(), build_sha256: Vec::new() };
+    let mut passed = false;
+    for i in 0..6 {
+        let number = before + i + 1;
+        let (value, next) = match value_of(name(i), rest) {
+            Some((value, next)) if plain_fault(value).is_none() => (value, next),
+            _ => {
+                let name = name(i);
+                return at(number, &format!("this is not a good line '{name}: <value>'"));
+            }
+        };
+        rest = next;
+        match i {
+            0 => {
+                if !is_requirement_id(value) {
+                    return at(number, "this is not the id of a requirement");
+                }
+                points.id = value.to_vec();
+            }
+            1 | 2 => {
+                if !is_fingerprint(value) {
+                    return at(number, "this is not a fingerprint");
+                }
+                if i == 1 {
+                    points.requirement_sha256 = value.to_vec();
+                } else {
+                    points.build_sha256 = value.to_vec();
+                }
+            }
+            3 => {
+                passed = same(value, b"pass");
+                if !passed && !same(value, b"fail") {
+                    return at(number, "the verdict is not 'pass' or 'fail'");
+                }
+                if !passed && before > 0 {
+                    return at(number, "a receipt has only the verdict 'pass'");
+                }
+            }
+            _ => {}
+        }
+    }
+    if !rest.is_empty() {
+        return at(before + 7, "there is text after the last line");
+    }
+    Ok(Evidence { points, passed })
+}
