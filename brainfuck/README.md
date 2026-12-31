@@ -45,6 +45,30 @@ python3 test.py
   Each one is normal brainfuck, and gives the same result one step at a time. But then a signature
   takes longer than anybody can wait.
 
+## What it assumes
+
+Another compiler, other options or another computer can break these. The cases find most of that.
+
+Brainfuck has no standard, so each interpreter makes its own choices. `chips.bf` needs these:
+
+- **A cell has 64 bits and no sign.** One less than 0 is the largest number.
+- **The program starts at the left end of the memory, and never goes to the left of it.** There must be
+  enough cells to the right. The host reserves 4 GiB of addresses for them, and the system gives real
+  memory only for the cells that the program touches. With a lower limit for addresses, such as from
+  `ulimit -v`, chips ends with 3.
+- **All cells start at 0.**
+- **`,` gives the next byte plus 1, and 0 at the end.** Many interpreters give the byte itself, and give 0,
+  -1 or nothing at the end.
+- **`.` with 256 or more is a request to the host.** The start of `host.c` has the list.
+- **Each other character is a comment.**
+
+The translator and the host need more:
+
+- **The five short cuts do the same as the brainfuck that they replace.** That is only true when the cells
+  next to them are 0, and the compiler makes sure of it. `test.py` compares them.
+- **A `uint64_t` in C starts again when it is too large.** The C standard says so.
+- **The host is for Linux.** `translate.py` needs Python 3.8 or newer.
+
 ## Do not trust it
 
 The Ed25519 here is our own code. `DD-ed25519-dalek-checks-signatures` says why that is a bad idea. No
