@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>chips</AssemblyName>
+    <RootNamespace>Chips</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- One short run needs no second thread for memory. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Chips.Core/Chips.Core.csproj" />
+  </ItemGroup>
+</Project>

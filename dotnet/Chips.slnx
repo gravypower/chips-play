@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Chips.Core/Chips.Core.csproj" />
+  <Project Path="src/Chips/Chips.csproj" />
+  <Project Path="tests/Chips.Core.Tests/Chips.Core.Tests.csproj" />
+</Solution>

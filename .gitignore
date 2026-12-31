@@ -2,3 +2,8 @@ target/
 *.profraw
 .idea/
 .vscode/
+# What build.sh makes.
+/chips
+# What dotnet makes.
+bin/
+obj/
