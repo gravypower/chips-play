@@ -41,6 +41,28 @@ Linux with an x86-64 processor. The pipeline runs it too.
 When you change the code, build it with `-exx` in place of `-e`. Then the program also stops at an index
 that is outside an array. It is about 25 times slower.
 
+## What it assumes
+
+Another compiler, other options or another computer can break these. The cases find most of that.
+
+- **A `LONG` has 32 bits and starts again when it is too large.** The hashes need that. QBasic itself
+  stops with an error there.
+- **An `INTEGER` has 16 bits.** So `&HFF00` is less than 0, and the code writes `&HFF00&`.
+- **A `DOUBLE` is exact for a whole number up to 2^53.** No number in `CURVE.BAS` gets larger.
+- **`\` comes after `*`.** So `a \ b * c` is `a \ (b * c)`, and the code has parentheses there.
+- **True is -1 and false is 0.** The code uses a comparison as a number for a carry. `AND` and `OR` work on
+  bits, and both sides are always calculated.
+- **FreeBASIC compares an expression with `&H80000000&` in it without a sign.** So `AddPair` puts it in a
+  `LONG` first.
+- **`VAL` gives a `DOUBLE`.** A `LONG` cannot take the upper half of the 32-bit numbers from it, so
+  `HexLong&` reads two halves.
+- **The smallest byte of a number is first.** `CVL`, `MKL$` and the buffer of the hash need that.
+- **A text can be longer than 32 KB**, and it can have a byte of 0 in it. QBasic has only the second.
+- **A variable starts at 0 or empty each time that a `SUB` starts.**
+- **The type of a file is at byte 24 of what `fstat` gives**, and the numbers of the errors are those of
+  Linux on x86-64.
+- **The linker finds `libtinfo.so.6`.** FreeBASIC needs it, and `build.sh` makes a link to it.
+
 ## Do not trust it
 
 The hashes and the Ed25519 here are our own code. `DD-sha2-does-the-hashing` and
