@@ -1,0 +1,134 @@
+# An introduction to chips
+
+Read this page first. It says what chips is for, and how its documents work together. It needs no
+knowledge of the code.
+
+chips is a tool, and this repository is a course in which you write it yourself. There is a finished
+example of days 0 to 8. It cannot check a whole repository yet, so do not use it for real work.
+
+**Today, the example build of chips can take fingerprints, check signatures, read a requirement,
+write evidence and write a receipt. It can also say who signed a receipt, and if the receipt is
+still true. The rest of this page is the goal**, and [the plan](plan.md) says on which day each part
+comes. The example build is in the repository chips. In the repository chips-play, you write that
+code yourself.
+
+## The question
+
+Your team ships a program. One exact version of it, byte for byte, is a **build**. Somebody asks:
+"You promised that it refuses a wrong password. How do you know that it does, in this version?"
+
+Most teams have the parts of an answer, but the parts are not tied together. The promise is in one
+place, the test is in another place, and the result of the test is gone. Perhaps the promise changed
+after the test. Perhaps the test ran on another version.
+
+chips ties the parts together, and tells you when one of them changes.
+
+## The idea
+
+| Step | The question | What chips keeps |
+|---|---|---|
+| 1 | What did we promise? | A **requirement**: a small document that is true or false |
+| 2 | Who checked it, and what did they say? | **Evidence**: the tool, its version and its verdict |
+| 3 | For which program? | The **fingerprint** of the exact program: a short text that changes when one byte changes |
+| 4 | Who stands behind this? | A **receipt** with all of that. A person signs it, and the **signature** is in a second file |
+| 5 | Is it still true today? | One yes or no. `chips check` gives it for one receipt, and later the **gate** gives it for a whole repository |
+
+A **verdict** is "pass" or "fail". A pipeline is the list of steps that a program goes through
+before you ship it.
+
+Change one byte of the requirement or of the program, and its fingerprint changes. Then the receipt
+does not agree any more, and chips says no until somebody checks again. That works today for one
+receipt. The gate is in the plan for day 13.
+
+The person signs with their own tool, `ssh-keygen`. chips never signs, and it never sees a private
+key.
+
+Three things are always true:
+
+- **chips is never the judge.** A test runner or a proof tool gives the verdict. chips files it.
+  Today a person types that verdict, and chips cannot know if it is true. Day 12 of the plan takes
+  it from the report of the tool.
+- **"I do not know" is not "yes".** When chips cannot do the work, it says so, and not that all is
+  well.
+- **You can check chips.** Common tools that know nothing about chips, such as `sha256sum` and
+  `ssh-keygen`, must agree with each fingerprint and with each good signature.
+
+## The documents
+
+The promises are the center of chips, so they are documents that a person can read. There are four
+kinds, and each one has one job.
+
+| Kind | Its job | Example |
+|---|---|---|
+| **Requirement**, `RQ-` | Says one thing that must be true | "The lines of the list are in the order of the bytes of the names." |
+| **Decision**, `DD-` | Says what we chose, and the reason | We use the form of `sha256sum`, so that a person can check it |
+| **Lens** | Explains one document to one reader, and never changes it | For a business analyst: it does not matter who makes the list, or where |
+| **Term** | Gives one word one meaning | A fingerprint is the SHA-256 of some bytes, and we do not say "checksum" |
+
+They are in folders by subject. A subject is an **epic**:
+
+```text
+docs/
+  dictionary/               the terms, for all epics
+  epics/
+    file-list/              one epic
+      README.md             what the epic is for
+      requirements/         what must be true
+      decisions/            what we chose, and the reason
+      lenses/               each document, explained to three readers
+```
+
+## One requirement, from end to end
+
+This repository grows one **day** at a time. Each day has a puzzle, and **cases** that test the
+program: files go in, and an answer comes out. In your own team, your own tests take the place of
+the cases.
+
+This is a full requirement of day 2. It has an id, a title, and a statement that is true or false:
+
+```text
+---
+id: RQ-list-order-is-bytes
+title: The List Is in the Order of the Bytes
+---
+The lines of the list are in the order of the bytes of the names in UTF-8. The order on the command
+line does not matter.
+```
+
+1. **The id is also the name of the file**, so each other document can point to it.
+2. **Its lenses** are in a file with the same name in the folder `lenses`. They say why, what an
+   engineer must watch, and what it means for a business analyst.
+3. **A case shows it.** The case `capital-first` has a file `proves` with this id in it. So you can
+   go from the promise to the test, and back. On the website, the page of a requirement names its
+   cases.
+4. **An outside tool says what is right.** The expected answer of the case comes from `sha256sum`,
+   and not from chips.
+5. **A receipt ties them together:** the fingerprint of this file, the verdict, and the fingerprint
+   of the program.
+
+The lenses are not in the requirement, and there is a reason. A better explanation must not change
+the fingerprint of the promise.
+
+## Write your own
+
+- Give each requirement one subject. When you need "and also", think about two requirements.
+- Write what must be true, and not how the code does it.
+- Ask: "What would show that this is false?" When there is no answer, it is not a requirement yet.
+- Put the reason for a choice in a decision, and the explanation in a lens.
+- Look in [the dictionary](dictionary/README.md) before you use a new word.
+
+[CONTRIBUTING](../CONTRIBUTING.md) has all the rules for a change of chips.
+
+## What is there today
+
+This is what each day adds.
+
+Days 1 and 2 make fingerprints, and day 3 checks signatures. Day 4 reads one requirement, day 5
+writes one item of evidence, and day 6 ties them to one build in a receipt. Day 7 says who signed
+the receipt, and day 8 says if it is still true today. The gate for a whole repository comes later.
+
+The cases of all days run with one command, `cargo test`. chips cannot walk through all its
+documents yet, so people still check two things: that each requirement has a case, and that each
+document is up to date.
+
+You can solve each day yourself. Start with [day 0](../days/00-the-empty-tool/README.md).

@@ -1,0 +1,25 @@
+# Requirements and decisions
+
+An epic is one subject of chips. It has its own folder:
+
+| In the folder | What it holds |
+|---|---|
+| `README.md` | What the epic is for |
+| `requirements/` | What must be true, one file for each requirement |
+| `decisions/` | What we chose, and the reason |
+| `lenses/` | Each document explained to three readers: why, engineer and business analyst |
+
+A folder that would be empty is not there. The id of a document does not name its epic, so a
+document can move to another epic and keep its id.
+
+| Epic | Day | What it is for |
+|---|---|---|
+| [The Command Line](command-line/README.md) | 0 | How chips talks to a person and to a script: the exit codes, the messages and the help. These requirements are true of each command. |
+| [The Fingerprint of a File](file-fingerprint/README.md) | 1 | One file gets one short text that changes when the file changes. All that chips says later stands on this. |
+| [One Fingerprint for Many Files](file-list/README.md) | 2 | A set of files, such as a release, gets one fingerprint. It depends on each name and on each byte. |
+| [The Signature](signature/README.md) | 3 | A signature ties a person to exact bytes. chips checks a signature, and says which person made it. |
+| [The Requirement](requirement/README.md) | 4 | A requirement has one id, one title and a statement. chips reads them, and refuses a document that is not clear. |
+| [The Evidence](evidence/README.md) | 5 | An item of evidence says which tool gave a verdict, and for which exact requirement and build. No value in it can change another one. |
+| [The Receipt](receipt/README.md) | 6, 7 | A receipt says that one exact build passed one exact requirement. chips writes it only when the requirement, the build and the evidence agree. A person signs it, and chips checks who signed what. |
+| [The Current Receipt](current-receipt/README.md) | 8 | A receipt was true when a person signed it. The files can change after that. chips asks if it is still true for the files of today, and names each point that does not agree. |
+| [Foundations](foundations/README.md) | all | The choices for all of chips and for this repository: who the judge is, what is in a build, and how we write. |

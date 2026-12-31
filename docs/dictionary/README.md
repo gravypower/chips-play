@@ -1,0 +1,39 @@
+# The dictionary
+
+These are the words with a special meaning in chips. Each one has one meaning, and each meaning has
+one word. All epics share them, so the dictionary is not in an epic.
+
+`term` is the word, and `day` is the day that needs it first. The line **Do not use** gives the
+words that we do not write for this meaning. A word comes here on its day, and not before.
+
+| Word | Day | Meaning |
+|---|---|---|
+| [answer](answer.md) | 0 | What chips says when its work is done: yes, no, or a value such as a fingerprint. When chips cannot do the work, there is no answer. |
+| [build](build.md) | 0 | A program that you can run, as its exact bytes. A build of chips has a list of plugins. |
+| [builder](builder.md) | 0 | The person or the AI model that writes the code of a day. |
+| [case](case.md) | 0 | One test of a build from outside: files and arguments go in, output and an exit code come out. |
+| [core](core.md) | 0 | The part of chips that you must trust. It is the crate `chips-core`. |
+| [current](current.md) | 8 | What a receipt is when the requirement, the build and the signature all still agree with it. |
+| [day](day.md) | 0 | One step of this repository: a puzzle, its cases, and the code that passes them. |
+| [decision](decision.md) | 0 | A document that says what we chose, and the reason. |
+| [epic](epic.md) | 0 | One subject of chips, with its own folder of documents. |
+| [evidence](evidence.md) | 5 | A verdict with its source: the tool, its version, the exact requirement and the exact build. |
+| [fingerprint](fingerprint.md) | 1 | The SHA-256 of some bytes, as 64 characters. The same bytes always have the same fingerprint. |
+| [hash](hash.md) | 1 | To take the fingerprint of bytes. |
+| [header](header.md) | 4 | The lines at the start of a document, between two lines `---`. They hold the id and the title. |
+| [id](id.md) | 4 | The short name of a document. It never changes, and no other document has it. |
+| [judge](judge.md) | 0 | The tool or the person that gives a verdict. chips is never the judge, and the builder is never the judge. |
+| [key](key.md) | 3 | Two numbers that belong to one person. The person signs with the private key and keeps it secret. Each other person checks with the public key. |
+| [lens](lens.md) | 2 | An explanation of one document for one reader. It never changes the document. |
+| [line end](line-end.md) | 1 | The character or characters that end a line of text: `\n`, `\r`, or the two together. |
+| [plugin](plugin.md) | 0 | A part of a build that adds one feature. |
+| [proof tool](proof-tool.md) | 2 | A program that looks for an input that makes a statement false. When there is none up to the set size, the statement has a proof. |
+| [proof](proof.md) | 2 | The answer of a proof tool for each input up to a set size, and not only for some examples. |
+| [purpose](purpose.md) | 3 | The word that says what a signature is for, such as `release`. It is a part of the signed bytes. |
+| [puzzle](puzzle.md) | 0 | The text that teaches a day and says what to make. |
+| [receipt](receipt.md) | 6 | A text that ties one requirement, one build and the evidence with the verdict `pass` together. |
+| [requirement](requirement.md) | 0 | A document with one statement that is true or false. |
+| [rule](rule.md) | 0 | What a person or a builder does when they work on this repository. |
+| [signature](signature.md) | 3 | Some bytes that only the private key of a person can make, for exact bytes and one purpose. |
+| [signer](signer.md) | 3 | A person whose public key is in the list of signers. |
+| [verdict](verdict.md) | 0 | What a judge says about a requirement: `pass` or `fail`. |
