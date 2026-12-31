@@ -32,6 +32,25 @@ blood test
 
 The first three open no file and print nothing.
 
+## What it assumes
+
+Another compiler, other options or another computer can break these. The cases find most of that.
+
+- **The version is exactly 0.0.28.** Blood is young, and each release changes the language or its library.
+  `package.blood` and `build.sh` both name the version.
+- **A sum that is too large stops the program**, also in a release build. The code does not need numbers
+  that start again.
+- **A range such as `1..n` stops before `n`**, and is empty when `n` is 0 or 1.
+- **`.eq` and `std.slice.cmp` compare bytes.** The order of the names in `hash-list` needs that.
+- **`std.os.args_bytes` gives the words as the person typed them**, also when they are not UTF-8.
+- **`.ReadNonBlock` does not wait for a pipe**, and `stat_fd` asks the open file and not its name.
+- **`read_some` gives 0 only at the end of a file.**
+- **`ed25519_verify_bytes` takes only the strict form of a key and a signature**, and the decoder of
+  base64 refuses unused bits that are not 0. chips does not check these again.
+- **Standard output is open.** When it is closed before the start, the start code of Blood opens `/dev/null` in its place.
+  Then chips cannot see that nobody gets the answer, and it ends with 0. For a full disk or a reader
+  that is gone, it ends with 3.
+
 ## What you must trust
 
 **Do not use this build for real signatures.** SHA-256, SHA-512 and Ed25519 come from `std.crypto` of
