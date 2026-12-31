@@ -22,8 +22,7 @@ export function isFingerprint(text: string): boolean {
 
 /** True for `RQ-` and then one or more words of a to z and 0 to 9, with one `-` between them. */
 export function isRequirementId(text: string): boolean {
-  // One regular expression for the full id can use too much stack when the id is very long.
-  return text.startsWith("RQ-") && text.slice(3).split("-").every((word) => /^[a-z0-9]+$/.test(word));
+  return /^RQ-[a-z0-9]+(-[a-z0-9]+)*$/.test(text);
 }
 
 /**

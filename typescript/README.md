@@ -54,8 +54,6 @@ About the language:
   files stay bytes, in a `Buffer`, and `Buffer.compare` sorts them in the order of their bytes.
 - **`toString("utf8")` keeps a byte order mark.** `TextDecoder` takes it away if you do not ask, so chips does
   not use it.
-- **A long text can use up the stack of a regular expression.** The id is the only long text with a pattern
-  that repeats in a repeat, so chips takes it apart first.
 
 About Node:
 

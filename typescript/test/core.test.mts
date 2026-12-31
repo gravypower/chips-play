@@ -36,6 +36,7 @@ test("an id has one form", () => {
 test("a very long id does not use up the stack", () => {
   assert.ok(isRequirementId(`RQ${"-a".repeat(500_000)}`));
   assert.ok(isRequirementId(`RQ-${"a".repeat(1_000_000)}`));
+  assert.ok(!isRequirementId(`RQ${"-a".repeat(500_000)}!`));
 });
 
 test("a title can have harmless marks", () => {
