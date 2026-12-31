@@ -2,3 +2,7 @@ target/
 *.profraw
 .idea/
 .vscode/
+# What build.sh makes.
+/chips
+# What npm makes.
+node_modules/

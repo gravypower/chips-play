@@ -1,0 +1,16 @@
+{
+  "name": "chips",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "chips in TypeScript",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test ../target/typescript/test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}
