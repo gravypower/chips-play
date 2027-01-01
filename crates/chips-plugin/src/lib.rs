@@ -3,9 +3,14 @@
 //! A feature is a type that implements [`Plugin`]. It has a crate of its own, or it is a module of
 //! the crate `chips` when it is a command of the core. A build of chips is a list of plugins, given
 //! to [`main`]. The list is fixed when chips is compiled: chips loads no code at run time.
+//!
+//! A part of a build can also be a [`GateQuestion`]: a question that the full gate asks before it
+//! answers. It can add to the answer, and it can never take anything away from it.
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::{self, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 /// How a command ended. The number is the exit code of the process.
@@ -35,6 +40,58 @@ pub trait Plugin {
     ///
     /// An error means that there is no answer. chips prints it and ends with [`Exit::Error`].
     fn run(&self, args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<Exit>;
+}
+
+/// One line of a gate question: the id of a requirement, and the text that comes after it. The
+/// full gate writes a finding as `<id>: <text>`, and a line of a yes as `<id>  <text>`.
+///
+/// The text of a finding starts with its word, as in `debt: due on 2027-06-30: ...`, and it has no
+/// line end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    /// The id of the requirement, such as `RQ-fire-exit`.
+    pub id: String,
+    /// The text after the id, in the words of the question.
+    pub text: String,
+}
+
+/// What a gate question gives back. Each list holds only what the question adds.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Answer {
+    /// The lines for the files that the question refuses. Each line has the form of standard
+    /// error: the path, `: ` and the reason, or `<path>:<line>: ` and the reason when a line is to
+    /// blame. They are in the order of the bytes of the paths. A line here means that the full gate
+    /// has no answer: it ends with 3, and it shows no finding.
+    pub unclear: Vec<String>,
+    /// Each point that makes the answer no, by the id of its requirement.
+    pub findings: Vec<Line>,
+    /// Each line that a yes shows, by the id of its requirement. A line for an id that is not in
+    /// the list becomes a finding in the full gate, and so it makes the answer no.
+    pub yes: Vec<Line>,
+}
+
+/// A question that the full gate asks before it answers. It has one folder of its own in the
+/// repository, such as `chips.debts`. It gets the folder, the ids of the requirements and the date
+/// of today, and it returns an [`Answer`]. It gets no finding of another question, and it can
+/// change no answer but its own.
+pub trait GateQuestion {
+    /// The name of its folder: `chips.` and then one or more small letters. For a name of another
+    /// form, or for a name of a folder of chips itself, the full gate ends with 3 before it reads a
+    /// file.
+    fn folder(&self) -> &'static str;
+
+    /// Asks the question. `folder` is `<folder>` of the command, `ids` holds the id of each
+    /// requirement of the list, and `today` is the date of the command, as `YYYY-MM-DD`.
+    ///
+    /// The question reads its own folder, and it must handle these cases itself, because the full
+    /// gate leaves them to it. `chips_lock::read_folder` does all of them:
+    /// - when the folder is a link, a file, or has a capital in its name, it is a line in `unclear`;
+    /// - a folder that is not there gives [`Answer::default`];
+    /// - a file that cannot be read is a line in `unclear`.
+    ///
+    /// `today` is already a date of the calendar. Compare dates with `chips_core::is_past`, and
+    /// never ask the clock.
+    fn ask(&self, folder: &Path, ids: &HashSet<&str>, today: &[u8]) -> Answer;
 }
 
 /// Runs a build of chips: the command line of this process, against these plugins.
