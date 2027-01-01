@@ -82,8 +82,8 @@ use a loop. It prints the names of the files that chips refuses:
 for f in ../../docs/epics/*/requirements/*.md; do chips read "$f" || echo "refused: $f"; done
 ```
 
-Some things have no case: a large file, devices and pipes, the reason in a refusal, and random
-documents. So check them yourself.
+Some things have no case: a large file, the reason in a refusal, and random documents. So check them
+yourself.
 
 **The proof**
 
@@ -109,6 +109,9 @@ Write one about your own project, and give it to `chips read`. Then give it to a
 first question.
 
 **New words:** [header](../../docs/dictionary/header.md), [id](../../docs/dictionary/id.md)
+
+**The ideas behind it:** [proof and test](../../docs/concepts/proof-and-test.md),
+[grammar](../../docs/concepts/grammar.md)
 
 **Requirements of this day**
 

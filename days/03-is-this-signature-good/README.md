@@ -117,8 +117,8 @@ ssh-keygen -Y verify -f signers -I ana -n release -s note.txt.sig < note.txt
 `ssh-keygen` takes more than chips does, such as text after the signature. That is fine. But when it
 says no, chips must never say yes.
 
-Some things have no case: large files, devices and pipes, the reason for a "no", and random changes
-to a good signature. So check them yourself.
+Some things have no case: large files, the reason for a "no", and random changes to a good
+signature. So check them yourself.
 
 ## New today: a requirement about the judge
 
@@ -132,6 +132,9 @@ direction only. Read its lenses, and look for this difference on each later day.
 
 **New words:** [key](../../docs/dictionary/key.md), [purpose](../../docs/dictionary/purpose.md),
 [signature](../../docs/dictionary/signature.md), [signer](../../docs/dictionary/signer.md)
+
+**The ideas behind it:** [yes, no and unknown](../../docs/concepts/yes-no-unknown.md), [public key
+signature](../../docs/concepts/public-key-signature.md)
 
 **Requirements of this day**
 

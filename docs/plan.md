@@ -13,7 +13,8 @@ can run them.
   their lenses (day 9), and to use the dictionary (day 14).
 - **Days 1 to 8** make the core. After day 8 the core is complete.
 - **Day 9** is the first day whose evidence chips records itself, with the build of day 8.
-- **Days 9 to 26** are plugins. You can leave each one out of a build.
+- **Days 9 to 26** are plugins. You can leave each one out of a build. Days 25 and 26 are not built
+  yet.
 
 ---
 
@@ -117,8 +118,9 @@ today?
 - **New words:** current.
 - **Needs:** day 7.
 
-**The core is complete.** Stop here. A person reads all of it, and the outside checks run on all of
-it, before day 9 starts. Each later day carries an error from here with it.
+**The core is complete.** Stop here. A person must read all of it, and the outside checks must run
+on all of it. No person has read it yet: only AI models have. Days 9 to 20 are built all the same.
+Each later day carries an error from here with it.
 
 ---
 
@@ -133,37 +135,43 @@ You learn to walk a folder and give the same answer on each computer.
 - **Needs:** days 4 and 8.
 
 ### Day 10. The lock
-You learn to keep one record for each requirement, in files that Git can merge.
+You learn to keep the receipts of a repository in files that Git can merge.
 - **Requirement:** one file for each requirement. A save with no change writes no byte.
-- **Cases:** two saves; a deleted requirement; a damaged record is named and is never skipped.
+- **Cases:** two saves; a deleted requirement; a damaged receipt is named and is never skipped.
 - **New words:** lock.
 - **Needs:** days 6 and 9.
 
 ### Day 11. Find the test of a requirement
 You learn to tie a test to a requirement with a tag that a person can see. Gherkin comes first,
 because everyone can read it.
-- **Requirement:** a tag on a scenario names the requirement that it proves. A tag that names
-  nothing is an error.
+- **Requirement:** a tag on a scenario names the requirement that the scenario is for. A tag that
+  names nothing is an error.
 - **Cases:** a tagged scenario; a tag on the whole feature; an unknown id; a tag inside a comment.
-- **New words:** tag.
+- **Judge:** the parser of Cucumber. When it reads a file, chips sees the same scenarios and tags.
+- **New words:** scenario, tag.
 - **Needs:** day 9.
 
-### Day 12. Read the result of a test run
-You learn to take a verdict from a test runner, and not to run the tests yourself.
-- **Requirement:** a requirement has the verdict `pass` only when each of its tests ran and passed.
-  A skipped test is not a pass.
+### Day 12. Take the verdicts of a run
+You learn to take a verdict from a test tool, and not to run the tests yourself.
+- **Requirement:** `chips verdicts` prints `pass` for a requirement only when the report says that
+  each of its scenarios ran and passed. No other command uses this output. A skipped test is not a
+  pass.
 - **Cases:** all pass; one fails; one is skipped; one is missing from the report; an empty report.
+- **Judge:** Reqnroll, which runs scenarios and writes two reports. chips reads one of them, and the
+  other one must agree.
+- **New words:** attempt, report.
 - **Needs:** days 5 and 11.
 
 ### Day 13. The gate
-You learn to turn all of this into one yes or no for a pipeline. The hook grows here: a plugin can
-now add findings.
+You learn to turn the signed receipts into one yes or no before a release. The gate does not read
+the tests or the report of day 12.
 - **Requirement:** each requirement has a current receipt, or the gate says no. The gate uses no AI
   and no network.
-- **Cases:** all good; no evidence; an old receipt; an empty repository; the same findings in the
-  same order each time.
-- **New words:** gate, finding.
-- **Needs:** days 8, 10 and 12.
+- **Cases:** all good; no receipt; an old receipt; no signature; an empty repository; the same
+  findings in the same order each time.
+- **Judge:** `sha256sum` and `ssh-keygen`, on random repositories.
+- **New words:** finding, gate.
+- **Needs:** days 8 and 10.
 
 ### Day 14. The dictionary
 You learn to check words with no AI: the dictionary says which word to use, and which not.
@@ -171,7 +179,7 @@ You learn to check words with no AI: the dictionary says which word to use, and 
   and gives the right word. This is a warning, and it never changes the gate.
 - **Cases:** a good document; a wrong word; a wrong word in a block of code; a wrong word inside a
   longer word; one word with two meanings is an error.
-- **Judge:** the cases, with answers written by a person.
+- **Judge:** `grep`, on random repositories, and a parser of Markdown on our own documents.
 - **Needs:** days 9 and 13.
 
 ---
@@ -179,20 +187,30 @@ You learn to check words with no AI: the dictionary says which word to use, and 
 ## Part 3: more languages
 
 ### Day 15. Rust tests
+You learn to read the code of another person, and to know what in it is code.
 - **Requirement:** a tag in Rust code counts only where the code is code, and not text in a string
   or a comment.
-- **Cases:** a tag on a test; a tag in a string; a tag in a comment.
+- **Cases:** a tag on a test; a tag in a string; a tag in a comment; a tag with no test after it.
+- **Judge:** the parsers `proc-macro2` and `syn`, on random files and on the code of many public
+  crates.
 - **Needs:** day 11.
 
 ### Day 16. .NET tests
-- **Requirement:** the same as day 15, for C# attributes.
-- **Cases:** the same cases as day 15, with constants as ids.
-- **Needs:** day 11.
+You learn to read strings that have code in them, and to find a name in another file.
+- **Requirement:** the same as day 15, for C# attributes. The id can be in a constant.
+- **Cases:** a tag with a string; a tag with a constant from another file; two constants with one
+  name; a string with code in it.
+- **Judge:** Roslyn, the compiler of C#, on random files and on the code of other people.
+- **Needs:** day 15.
 
 ### Day 17. Python tests
-- **Requirement:** the same as day 15, for pytest markers.
-- **Cases:** the same cases as day 15, with a marker on a class.
-- **Needs:** day 11.
+You learn to read code where the space at the start of a line has a meaning.
+- **Requirement:** the same as day 15, for pytest markers. A marker on a class is for each test in
+  the class.
+- **Cases:** a tag on a test; a tag on a class; a test after the end of a class; a line end in
+  brackets.
+- **Judge:** the parser that comes with Python, on random files and on the library of Python.
+- **Needs:** day 15.
 
 ---
 
@@ -200,27 +218,37 @@ You learn to check words with no AI: the dictionary says which word to use, and 
 
 ### Day 18. The waiver
 You learn to say "we know, and we accept it until this date".
-- **Requirement:** a waiver names one requirement, a reason and a last day. It ends when that day is
-  past, or when the requirement changes.
-- **Cases:** a good one; the last day itself; the day after; a changed requirement; no reason.
+- **Requirement:** a waiver names one requirement, a reason and a last date, and a person signs it.
+  It ends when that date is past, or when the requirement changes. The gate of day 13 does not
+  change: a second gate takes waivers too.
+- **Cases:** a good one; the last date itself; the date after; a changed requirement; no reason; a
+  signature of a receipt under a waiver.
+- **Judge:** `sha256sum`, `ssh-keygen` and the calendar of Python, on random repositories.
 - **New words:** waiver.
-- **Needs:** day 13.
+- **Needs:** days 10 and 13.
 
 ### Day 19. The debt
-You learn the difference between "we did not check" and "we shipped less than we promised".
-- **Requirement:** a debt names what is owed and when it is due. A debt past its date stops the
-  gate.
-- **Cases:** before the date; after it; a debt for a requirement that is gone.
-- **New words:** debt.
+You learn the difference between "we cannot show it yet" and "we shipped less than we promised".
+- **Requirement:** a debt names what is owed and when it is due. A debt past its due date stops the
+  full gate, which also takes waivers. The hook grows here: [a gate question can add a
+  finding](epics/debt/decisions/DD-gate-questions-only-add.md), and it can take nothing away.
+- **Cases:** before the due date; the date itself; after it; a debt for a requirement that is gone;
+  a folder that this build does not know.
+- **Judge:** `sha256sum`, `ssh-keygen` and the calendar of Python, on random repositories.
+- **New words:** debt, gate question.
 - **Needs:** day 18.
 
 ### Day 20. The approval
 You learn that a person says yes to exact text, and that a new text needs a new yes.
-- **Requirement:** an approval ends when the requirement or one of its tests changes.
+- **Requirement:** an approval ends when the requirement or one of its tests changes. The full gate
+  asks for one for each requirement, as soon as the folder for them is there. The hook grows here:
+  [a gate question gets what the gate
+  read](epics/approval/decisions/DD-gate-question-gets-what-the-gate-read.md).
 - **Cases:** a good approval; a changed document; a changed test; an approval copied from another
   requirement.
+- **Judge:** `sha256sum` and `ssh-keygen`, on random repositories with tests in four languages.
 - **New words:** approval.
-- **Needs:** days 7 and 13.
+- **Needs:** days 2, 7, 11, 15 to 17 and 19.
 
 ---
 
@@ -229,36 +257,45 @@ You learn that a person says yes to exact text, and that a new text needs a new 
 ### Day 21. Which lines does a test run?
 You learn to read a coverage report and keep only the part that matters.
 - **Requirement:** the trace of a requirement names each file that its tests ran, the lines, and the
-  fingerprint of the file.
-- **Cases:** one test; two tests that share a file; a file that changed after the run makes the
-  trace old.
-- **New words:** trace.
-- **Needs:** days 1 and 12.
+  fingerprint of the file. chips does not know which tests ran: [a person starts one run for each
+  requirement](epics/trace/decisions/DD-one-run-for-each-requirement.md).
+- **Cases:** one test; two tests that share a file; a file that changed after the trace makes it
+  old.
+- **Judge:** `cargo llvm-cov` and `sha256sum`, and a second program on random reports.
+- **New words:** trace, coverage report.
+- **Needs:** days 1, 9 and 20.
 
 ### Day 22. What does this change touch?
+You learn to read a diff, and to find the tests that a change needs.
 - **Requirement:** for a diff, chips names each requirement whose tests run a changed line, with no
   test run.
 - **Cases:** a changed line; a line that no test runs; a moved line; an old trace is said to be old.
+- **Judge:** `git diff`, and a second program on random changes.
+- **New words:** diff, hunk.
 - **Needs:** day 21.
 
 ### Day 23. Ask the graph
+You learn to join what you have, and to say what you do not know.
 - **Requirement:** for a file and a line, chips gives the requirements, the tests and the code
-  behind it, as JSON.
+  behind it, as JSON. It also names each requirement with no current trace.
 - **Cases:** a known line; an unknown file; the same JSON on each computer.
+- **Judge:** a JSON reader of another language, and a second program on random repositories.
 - **New words:** graph.
-- **Needs:** day 22.
+- **Needs:** day 21.
 
 ---
 
 ## Part 6: a second reader
 
 ### Day 24. Ask a model
-You learn to call an AI model and keep an exact record of what was asked and answered. The cases use
-a false server, so they cost nothing.
-- **Requirement:** chips does not use an answer that has no record.
-- **Cases:** a good answer; a refused call; a record that cannot be written; an answer that is not
-  in the asked form.
-- **Needs:** day 0.
+You learn to call an AI model and keep an exact record of what was asked and what came back. The
+cases use a false server, so they cost nothing.
+- **Requirement:** chips does not show a reply that has no record.
+- **Cases:** a good reply; a refused call; a record that cannot be written; a reply that is not in
+  the asked form.
+- **Judge:** the false server, `sha256sum`, and a second program on random calls.
+- **New words:** record, reply, API key.
+- **Needs:** day 1.
 
 ### Day 25. The audit
 You learn to use a model as a reader that raises questions. It never opens the gate.
@@ -289,6 +326,10 @@ More plugins, in no order yet:
 - notes for AI agents
 - a warning for a decision that already exists
 - a command that moves a repository from an older chips
+
+An idea for the website: a console in which the real chips runs. Rust can compile this repository to
+WebAssembly, and the page gives it a small project in memory. A visitor asks the gate, changes one
+byte, and asks again. The console is then the same program, so it cannot give another answer.
 
 ## Decided
 

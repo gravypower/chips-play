@@ -77,8 +77,8 @@ on standard error?
 Then take the space away and make the receipt one more time. It must work again, because day 7 uses
 these files.
 
-Some things have no case: a very large build, devices and pipes, the reason in a message, and random
-files. So check them yourself.
+Some things have no case: a very large build, the reason in a message, and random files. So check
+them yourself.
 
 **The proof**
 
@@ -104,6 +104,9 @@ repairs the pipeline. When a tool mixes the two, people search in the wrong plac
 they stop reading its messages.
 
 **New words:** [receipt](../../docs/dictionary/receipt.md)
+
+**The ideas behind it:** [proof and test](../../docs/concepts/proof-and-test.md),
+[invariant](../../docs/concepts/invariant.md)
 
 **Requirements of this day**
 

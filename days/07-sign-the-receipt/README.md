@@ -105,8 +105,8 @@ ssh-keygen -Y verify -f signers -I ana -n chips-receipt -s receipt.txt.sig < rec
 `ssh-keygen` does not know what a receipt is, so it also accepts a signed letter. But when it says
 no, chips must never say yes.
 
-Some things have no case: how often chips opens a file, a full disk below the output, and devices
-and pipes. The reason in a message and random changes have none too. So check them yourself.
+Some things have no case: how often chips opens a file, the reason in a message, and random changes.
+So check them yourself.
 
 ## A requirement that no case can show
 
@@ -118,6 +118,9 @@ line that starts with **Check:**. It says who looks, and how.
 You saw such lines before, for the memory and for the private key. A requirement without a case is
 not a weak one. It is one where you must say who checks it. If nobody can say that, nobody checks
 it.
+
+**The ideas behind it:** [check and use](../../docs/concepts/check-and-use.md), [domain
+separation](../../docs/concepts/domain-separation.md)
 
 **Requirements of this day**
 

@@ -78,15 +78,15 @@ ssh-keygen -Y verify -f signers -I ana -n chips-receipt -s receipt.txt.sig < rec
 ```
 
 Some things have no case: a very large build, how often chips opens a file, and the dates of files.
-Devices, pipes, a full disk and random files have no case either. So check them yourself.
+Random files have no case either. So check them yourself.
 
 ## New today: what a yes does not say
 
 A yes from chips says a lot: these words, this program, this person, and nothing changed since. It
 is as important to know what it does not say.
 
-- **It does not say that the test was good.** A tool that always says `pass` also gets a receipt.
-  The receipt names the tool, so a person can ask.
+- **It does not say that a test ran, or that it was good.** A person types `pass`, and chips cannot
+  know if it is true. The receipt names the tool, so a person can ask.
 - **It does not say that the person was careful.** Ana can sign and not read.
 - **It does not say that your list is right.** Whoever writes the list decides who counts. Keep it
   where not everyone can change it.
@@ -101,6 +101,9 @@ again years later. Now stop and read the core from the first line to the last. I
 purpose, because each later day stands on it.
 
 **New words:** [current](../../docs/dictionary/current.md)
+
+**The ideas behind it:** [proof and test](../../docs/concepts/proof-and-test.md), [check and
+use](../../docs/concepts/check-and-use.md), [old copy](../../docs/concepts/old-copy.md)
 
 **Requirements of this day**
 

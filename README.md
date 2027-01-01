@@ -1,9 +1,9 @@
 # Build chips yourself
 
-chips ties a promise, its test and a program together, and tells you when one of them changes. Here
-you write chips yourself, one day at a time. Each day adds one part to it, and has a puzzle and
-cases. The cases say when the day is solved. This repository has the puzzles and the cases, and only
-the code of day 0.
+chips ties a promise, the result of its test and a program together, and tells you when the promise
+or the program changes. Here you write chips yourself, one day at a time. Each day adds one part to
+it, and has a puzzle and cases. The cases say when the day is solved. This repository has the
+puzzles and the cases, and only the code of day 0.
 
 **Do you want to code now?** Open [day 0, step by step](days/00-the-empty-tool/GUIDE.md). It
 starts with your own copy, and the coding takes five minutes. Then do [day 1, step by
@@ -17,6 +17,8 @@ New here? [The introduction](docs/introduction.md) says what chips is for.
 
 ## What you need
 
+- Nothing but a browser and an account on GitHub, when you [code in the
+  browser](#code-in-the-browser). The points below are for your own computer.
 - Git, and a [Rust toolchain](https://rustup.rs). You need Rust to run the cases, also when you
   write chips in another language. Do you have Rust already? Run `rustup update` first.
 - For the checks by hand: `sha256sum`, and from day 4 on Python with PyYAML. No case needs them. On
@@ -43,12 +45,25 @@ cd chips-play
 
 4. Commit and push after each day. The pipeline has one job for each day that you solved, and it
    says which day is next. It is red only when something broke, such as the build or an earlier day.
-5. Give the name of your fork on the front page of [the
-   website](https://typebox.github.io/chips/#play). When the job of a day is green, the website
-   opens the next day.
+   A day that you solved keeps its job, also when it is the last one. So you see it when a later
+   change breaks that day, or when an update brings a new case that your program does not pass.
+5. Give the name of your fork on the page [How to
+   play](https://typebox.github.io/chips/how-to-play.html#in-your-fork) of the website. When the job
+   of a day is green, the website opens the next day.
 
 Each commit shows your name and your address to everybody. GitHub has a private address for you, in
 Settings, at "Emails".
+
+## Code in the browser
+
+GitHub Codespaces gives you an editor and a terminal in the browser, and Rust is there already. So
+you can leave out step 3 above.
+
+1. In your fork, press **Code**, then **Codespaces**, and then "Create codespace on main".
+2. Use the commands for "each other shell", because the terminal is not PowerShell.
+3. Commit and push in the same way. The codespace knows who you are.
+4. Stop the codespace when you finish. The time counts on your own account, and [GitHub says how
+   much is free](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
 
 ## Or start without a fork
 

@@ -4,13 +4,12 @@ Read this page first. It says what chips is for, and how its documents work toge
 knowledge of the code.
 
 chips is a tool, and this repository is a course in which you write it yourself. There is a finished
-example of days 0 to 8. It cannot check a whole repository yet, so do not use it for real work.
+example of each open day. It is not ready yet, so do not use it for real work.
 
-**Today, the example build of chips can take fingerprints, check signatures, read a requirement,
-write evidence and write a receipt. It can also say who signed a receipt, and if the receipt is
-still true. The rest of this page is the goal**, and [the plan](plan.md) says on which day each part
-comes. The example build is in the repository chips. In the repository chips-play, you write that
-code yourself.
+**All that this page describes is there today, with one large gap: chips does not see your tests
+run.** A person types the result of a test. [What a yes does not say](#what-a-yes-does-not-say)
+explains it, and [the plan](plan.md) has the days to come. The example build is in the repository
+chips. In the repository chips-play, you write that code yourself.
 
 ## The question
 
@@ -21,7 +20,15 @@ Most teams have the parts of an answer, but the parts are not tied together. The
 place, the test is in another place, and the result of the test is gone. Perhaps the promise changed
 after the test. Perhaps the test ran on another version.
 
-chips ties the parts together, and tells you when one of them changes.
+chips ties the promise, the result of its test and the program together. It tells you when the
+promise or the program changes.
+
+Do you know a programming language with static types? There, a tool stops you when two parts of the
+code do not agree. You can think of chips as static types for business requirements. It stops a
+release when the requirement or the program is not the one that a person signed for.
+
+Do you write no code? [The website](https://typebox.github.io/chips/follow/) explains each day
+without code.
 
 ## The idea
 
@@ -31,27 +38,48 @@ chips ties the parts together, and tells you when one of them changes.
 | 2 | Who checked it, and what did they say? | **Evidence**: the tool, its version and its verdict |
 | 3 | For which program? | The **fingerprint** of the exact program: a short text that changes when one byte changes |
 | 4 | Who stands behind this? | A **receipt** with all of that. A person signs it, and the **signature** is in a second file |
-| 5 | Is it still true today? | One yes or no. `chips check` gives it for one receipt, and later the **gate** gives it for a whole repository |
+| 5 | Is it still true today? | One yes or no. `chips check` gives it for one receipt, and the **gate** gives it for a whole repository |
 
-A **verdict** is "pass" or "fail". A pipeline is the list of steps that a program goes through
-before you ship it.
+A **verdict** is "pass" or "fail".
 
 Change one byte of the requirement or of the program, and its fingerprint changes. Then the receipt
-does not agree any more, and chips says no until somebody checks again. That works today for one
-receipt. The gate is in the plan for day 13.
+does not agree any more, and chips says no until somebody checks again. `chips check` does that for
+one receipt. The gate does it for each requirement of a repository, and one "no" is enough to stop.
 
-The person signs with their own tool, `ssh-keygen`. chips never signs, and it never sees a private
-key.
+How do you know who made the receipt? The person **signs** it. A signature comes from a private key,
+which only that person has. Each person who has the public key can check it. Change one byte of the
+receipt, and the signature is not good any more.
+
+chips checks signatures, but it never makes one and never sees a private key. So a person signs with
+another tool. We use `ssh-keygen`, because most computers already have it.
 
 Three things are always true:
 
-- **chips is never the judge.** A test runner or a proof tool gives the verdict. chips files it.
-  Today a person types that verdict, and chips cannot know if it is true. Day 12 of the plan takes
-  it from the report of the tool.
+- **chips is never the judge.** A test runner or a proof tool gives the verdict. A person types it,
+  and chips files it. chips cannot know if it is true.
 - **"I do not know" is not "yes".** When chips cannot do the work, it says so, and not that all is
   well.
 - **You can check chips.** Common tools that know nothing about chips, such as `sha256sum` and
   `ssh-keygen`, must agree with each fingerprint and with each good signature.
+
+## What a yes does not say
+
+A yes of the gate says this: for each requirement, a person on your list signed a receipt with the
+verdict "pass". The requirement and the program are still the same, byte for byte. That is much, but
+it is not all that you want to know:
+
+- **It does not say that there is a test.** The gate reads the receipts, and it does not look for
+  tests. `chips tests` and the commands for Rust, C# and Python show which requirements have no test
+  with their tag.
+- **It does not say that the test passed.** A person types "pass", the tool and its version.
+  `chips verdicts` reads some reports of test tools, but no command compares its answer with a
+  receipt.
+- **It does not say that the test ran on this program.** chips takes the fingerprint of the file
+  that you name.
+- **It does not say that the person was careful.** A person can sign and not read.
+
+So today a yes shows who answers for each promise, and for which exact bytes. That person must look
+at the tests.
 
 ## The documents
 
@@ -60,10 +88,10 @@ kinds, and each one has one job.
 
 | Kind | Its job | Example |
 |---|---|---|
-| **Requirement**, `RQ-` | Says one thing that must be true | "The lines of the list are in the order of the bytes of the names." |
-| **Decision**, `DD-` | Says what we chose, and the reason | We use the form of `sha256sum`, so that a person can check it |
-| **Lens** | Explains one document to one reader, and never changes it | For a business analyst: it does not matter who makes the list, or where |
-| **Term** | Gives one word one meaning | A fingerprint is the SHA-256 of some bytes, and we do not say "checksum" |
+| **Requirement**, `RQ-` | Says one thing that must be true | [The List Is in the Order of the Bytes](epics/file-list/requirements/RQ-list-order-is-bytes.md) |
+| **Decision**, `DD-` | Says what we chose, and the reason | [The form of the list is that of `sha256sum`](epics/file-list/decisions/DD-list-follows-sha256sum.md) |
+| **Lens** | Explains one document to one reader, and never changes it | [Three lenses for that requirement](epics/file-list/lenses/RQ-list-order-is-bytes.md) |
+| **Term** | Gives one word one meaning | [Fingerprint](dictionary/fingerprint.md), and we do not say "checksum" |
 
 They are in folders by subject. A subject is an **epic**:
 
@@ -84,23 +112,22 @@ This repository grows one **day** at a time. Each day has a puzzle, and **cases*
 program: files go in, and an answer comes out. In your own team, your own tests take the place of
 the cases.
 
-This is a full requirement of day 2. It has an id, a title, and a statement that is true or false:
+[This is a full requirement of day 2](epics/file-list/requirements/RQ-list-order-is-bytes.md). It
+has an id, a title, and a statement that is true or false.
 
-```text
----
-id: RQ-list-order-is-bytes
-title: The List Is in the Order of the Bytes
----
-The lines of the list are in the order of the bytes of the names in UTF-8. The order on the command
-line does not matter.
-```
+<!-- show epics/file-list/requirements/RQ-list-order-is-bytes.md -->
+
+[These are its three lenses](epics/file-list/lenses/RQ-list-order-is-bytes.md). They say why, what
+an engineer must watch, and what it means for a business analyst.
+
+<!-- show epics/file-list/lenses/RQ-list-order-is-bytes.md -->
 
 1. **The id is also the name of the file**, so each other document can point to it.
-2. **Its lenses** are in a file with the same name in the folder `lenses`. They say why, what an
-   engineer must watch, and what it means for a business analyst.
-3. **A case shows it.** The case `capital-first` has a file `proves` with this id in it. So you can
-   go from the promise to the test, and back. On the website, the page of a requirement names its
-   cases.
+2. **The lenses are in a file with the same name**, in the folder `lenses`.
+3. **A case shows it.** The case
+   [`capital-first`](../days/02-one-fingerprint-for-many-files/README.md#case-capital-first) has a
+   file `proves` with this id in it. So you can go from the promise to the test, and back. On the
+   website, the page of a requirement names its cases.
 4. **An outside tool says what is right.** The expected answer of the case comes from `sha256sum`,
    and not from chips.
 5. **A receipt ties them together:** the fingerprint of this file, the verdict, and the fingerprint
@@ -125,10 +152,23 @@ This is what each day adds.
 
 Days 1 and 2 make fingerprints, and day 3 checks signatures. Day 4 reads one requirement, day 5
 writes one item of evidence, and day 6 ties them to one build in a receipt. Day 7 says who signed
-the receipt, and day 8 says if it is still true today. The gate for a whole repository comes later.
+the receipt, and day 8 says if it is still true today. Day 9 finds each requirement of a repository,
+and day 10 keeps the receipts in one place. Day 11 finds the tests of each requirement, and day 12
+takes their verdicts from a report. Day 13 is the gate: one yes or no for a whole repository. Day 14
+looks for words that the dictionary does not want. Day 15 finds the tests of a requirement in Rust
+code, day 16 finds them in C#, and day 17 in Python. Day 18 is a second gate. It also takes a
+waiver, in which a person accepts for some time that a requirement has no current receipt. Day 19 is
+the full gate. It also stops for a debt, in which the team wrote what it still owes, when that debt
+is past its due date. Day 20 adds the approval, in which a person says yes to the exact text of a
+requirement and its tests. It ends when one of them changes. Day 21 reads which lines of the program
+the tests of a requirement ran, and says when that list is old. Day 22 reads a change of the
+program, and names each requirement whose tests ran a line that changes. Day 23 joins all of this:
+for one line of a file, it names the requirements behind it, with their tests. Day 24 sends one
+question to an AI model and keeps a record of both sides. It is the only part of chips that uses the
+network.
 
-The cases of all days run with one command, `cargo test`. chips cannot walk through all its
-documents yet, so people still check two things: that each requirement has a case, and that each
-document is up to date.
+The cases of all days run with one command, `cargo test`. chips can find the tests that are written
+in Gherkin, but its own cases are not in that language. So people still check two things: that each
+requirement has a case, and that each document is current.
 
 You can solve each day yourself. Start with [day 0](../days/00-the-empty-tool/README.md).

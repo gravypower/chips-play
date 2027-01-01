@@ -67,8 +67,8 @@ python3 -c 'import sys, yaml
 print(yaml.load(open(sys.argv[1], encoding="utf-8"), yaml.BaseLoader))' evidence.txt
 ```
 
-Some things have no case: a very large build, devices and pipes, a value that is not UTF-8, the
-reason in a message, and random values. So check them yourself.
+Some things have no case: a very large build, the reason in a message, and random values. So check
+them yourself.
 
 **The proof**
 
@@ -81,8 +81,8 @@ You can leave the proof out, because no case needs it.
 
 An item of evidence says what somebody **claims**: this tool gave this verdict. You typed the
 verdict, so chips cannot know if it is true. Two later days help. On day 7 a person signs the
-receipt, so you know who stands behind the verdict. On day 12 chips takes the verdict from the
-report of the tool.
+receipt, so you know who stands behind the verdict. On day 12 chips reads the verdicts in
+the report of a tool. You still type the verdict here, and chips does not compare the two.
 
 But the item already answers a hard question. Change one word in the requirement, and take its
 fingerprint again. It is not the fingerprint in the item any more. The id is still the same, and
@@ -93,6 +93,9 @@ and make the evidence again. Which lines changed? Do you want to check the progr
 a small change? chips will ask for it on day 8, because it cannot know which changes are small.
 
 **New words:** [evidence](../../docs/dictionary/evidence.md)
+
+**The ideas behind it:** [proof and test](../../docs/concepts/proof-and-test.md),
+[injection](../../docs/concepts/injection.md)
 
 **Requirements of this day**
 

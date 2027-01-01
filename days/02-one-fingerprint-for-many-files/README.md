@@ -59,8 +59,8 @@ It writes a line in another way when a name has a line end or a `\` in it. chips
 names, so the two always agree. For names that start with `-`, put `--` before the names. For the
 file `-`, add `< ./-` too, because `sha256sum` reads standard input for that name.
 
-Three things have no case: a name with a line end, a name that is not UTF-8, and a large file. So
-check them yourself.
+A large file has no case, so check it yourself. The case for a name that is not UTF-8 runs only on
+Linux.
 
 **The proof**
 
@@ -85,6 +85,9 @@ The documents of days 0 and 1 have lenses too. Go back and read some of them.
 
 **New words:** [lens](../../docs/dictionary/lens.md), [proof](../../docs/dictionary/proof.md),
 [proof tool](../../docs/dictionary/proof-tool.md)
+
+**The ideas behind it:** [canonical form](../../docs/concepts/canonical-form.md), [proof and
+test](../../docs/concepts/proof-and-test.md), [oracle](../../docs/concepts/oracle.md)
 
 **Requirements of this day**
 
