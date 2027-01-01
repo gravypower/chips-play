@@ -13,7 +13,7 @@ can run them.
   their lenses (day 9), and to use the dictionary (day 14).
 - **Days 1 to 8** make the core. After day 8 the core is complete.
 - **Day 9** is the first day whose evidence chips records itself, with the build of day 8.
-- **Days 9 to 26** are plugins. You can leave each one out of a build. Days 21 to 26 are not built
+- **Days 9 to 26** are plugins. You can leave each one out of a build. Days 25 and 26 are not built
   yet.
 
 ---
@@ -266,9 +266,12 @@ You learn to read a coverage report and keep only the part that matters.
 - **Needs:** days 1, 9 and 20.
 
 ### Day 22. What does this change touch?
+You learn to read a diff, and to find the tests that a change needs.
 - **Requirement:** for a diff, chips names each requirement whose tests run a changed line, with no
   test run.
 - **Cases:** a changed line; a line that no test runs; a moved line; an old trace is said to be old.
+- **Judge:** `git diff`, and a second program on random changes.
+- **New words:** diff, hunk.
 - **Needs:** day 21.
 
 ### Day 23. Ask the graph
