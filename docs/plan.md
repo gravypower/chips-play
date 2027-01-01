@@ -257,11 +257,13 @@ You learn that a person says yes to exact text, and that a new text needs a new 
 ### Day 21. Which lines does a test run?
 You learn to read a coverage report and keep only the part that matters.
 - **Requirement:** the trace of a requirement names each file that its tests ran, the lines, and the
-  fingerprint of the file.
-- **Cases:** one test; two tests that share a file; a file that changed after the run makes the
-  trace old.
-- **New words:** trace.
-- **Needs:** days 1 and 12.
+  fingerprint of the file. chips does not know which tests ran: [a person starts one run for each
+  requirement](epics/trace/decisions/DD-one-run-for-each-requirement.md).
+- **Cases:** one test; two tests that share a file; a file that changed after the trace makes it
+  old.
+- **Judge:** `cargo llvm-cov` and `sha256sum`, and a second program on random reports.
+- **New words:** trace, coverage report.
+- **Needs:** days 1, 9 and 20.
 
 ### Day 22. What does this change touch?
 - **Requirement:** for a diff, chips names each requirement whose tests run a changed line, with no
@@ -270,23 +272,27 @@ You learn to read a coverage report and keep only the part that matters.
 - **Needs:** day 21.
 
 ### Day 23. Ask the graph
+You learn to join what you have, and to say what you do not know.
 - **Requirement:** for a file and a line, chips gives the requirements, the tests and the code
-  behind it, as JSON.
+  behind it, as JSON. It also names each requirement with no current trace.
 - **Cases:** a known line; an unknown file; the same JSON on each computer.
+- **Judge:** a JSON reader of another language, and a second program on random repositories.
 - **New words:** graph.
-- **Needs:** day 22.
+- **Needs:** day 21.
 
 ---
 
 ## Part 6: a second reader
 
 ### Day 24. Ask a model
-You learn to call an AI model and keep an exact record of what was asked and answered. The cases use
-a false server, so they cost nothing.
-- **Requirement:** chips does not use an answer that has no record.
-- **Cases:** a good answer; a refused call; a record that cannot be written; an answer that is not
-  in the asked form.
-- **Needs:** day 0.
+You learn to call an AI model and keep an exact record of what was asked and what came back. The
+cases use a false server, so they cost nothing.
+- **Requirement:** chips does not show a reply that has no record.
+- **Cases:** a good reply; a refused call; a record that cannot be written; a reply that is not in
+  the asked form.
+- **Judge:** the false server, `sha256sum`, and a second program on random calls.
+- **New words:** record, reply, API key.
+- **Needs:** day 1.
 
 ### Day 25. The audit
 You learn to use a model as a reader that raises questions. It never opens the gate.
